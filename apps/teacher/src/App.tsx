@@ -38,6 +38,7 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   ShieldOff,
+  Shuffle,
   SquareDashed,
   Sun,
   UserRoundCog,
@@ -45,12 +46,13 @@ import {
   WifiOff,
 } from "lucide-react";
 
-import { api, AUDIT_LABELS, checkForUpdate, formatTime } from "./api";
+import { api, AUDIT_LABELS, checkForUpdate, foldName, formatTime } from "./api";
 import {
   AuditDialog,
   BroadcastDialog,
   CollectDialog,
   CollectResultsDialog,
+  RandomPickDialog,
   SendFilesDialog,
   UpdateDialog,
   FocusDialog,
@@ -149,6 +151,8 @@ function Console() {
   // Kurulu olandan yeni sürüm; öğretmene sorulur, kendiliğinden kurulmaz.
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const updateChecked = useRef(false);
+  // Rastgele seçilen öğrenci; pencere açıkken doludur.
+  const [picked, setPicked] = useState<DeviceView | null>(null);
   // Kapatılacak / yeniden başlatılacak bilgisayarlar; boşsa pencere kapalı.
   const [shutdownTargets, setShutdownTargets] = useState<DeviceView[]>([]);
   const [restartTargets, setRestartTargets] = useState<DeviceView[]>([]);
@@ -221,6 +225,25 @@ function Console() {
       await Promise.all([refreshInfo(), refreshDevices(), refreshGroups()]);
     })();
   }, [refreshDevices, refreshInfo, refreshGroups]);
+
+  /**
+   * Bağlı bilgisayarlardan birini rastgele seçer ve işaretler. Mümkünse bir
+   * önceki seçimden farklı birini getirir.
+   */
+  const pickRandom = useCallback(() => {
+    const pool = visibleRef.current.filter((d) => d.online);
+    if (pool.length === 0) {
+      show("error", "Seçilecek bağlı bilgisayar yok.");
+      return;
+    }
+    setPicked((previous) => {
+      const others = pool.filter((d) => d.deviceId !== previous?.deviceId);
+      const from = others.length > 0 ? others : pool;
+      const next = from[Math.floor(Math.random() * from.length)]!;
+      setSelected(new Set([next.deviceId]));
+      return next;
+    });
+  }, [show]);
 
   /** Son toplamanın sonuç tablosunu açar. */
   const showCollection = useCallback(() => {
@@ -310,12 +333,15 @@ function Console() {
         show("info", `${e.payload.hostname} yardım istiyor.`);
         void refreshDevices();
       }),
-      // Kare olayları saniyede onlarca gelir; cihaz listesine yazılmaz,
-      // yalnızca ilgili ekran yeniden çizilir (bkz. `frames.ts`). İlk karede
-      // liste bir kez tazelenir ki düğmeler ve durum göstergeleri güncellensin.
-      listen<FrameEvent>("frame", (e) => {
-        const { deviceId, seq, width, height } = e.payload;
-        if (pushFrame(deviceId, seq, width, height)) void refreshDevices();
+      // Kare bildirimleri toplu gelir ve cihaz listesine yazılmaz; yalnızca
+      // ilgili ekranlar yeniden çizilir (bkz. `frames.ts`). Bir cihazın ilk
+      // karesinde liste tazelenir ki düğmeler ve göstergeler güncellensin.
+      listen<FrameEvent[]>("frames", (e) => {
+        let first = false;
+        for (const { deviceId, seq, width, height } of e.payload) {
+          if (pushFrame(deviceId, seq, width, height)) first = true;
+        }
+        if (first) void refreshDevices();
       }),
       // Klavye izleme: yalnızca o an izlenen cihazın basımları listeye girer.
       listen<KeyEvent>("key-event", (e) => {
@@ -359,23 +385,25 @@ function Console() {
    */
   const visible = useMemo(() => {
     const search = appliedQuery.trim().toUpperCase();
-    const oda = info?.activeRoom?.trim().toUpperCase() ?? "";
-    const onek = info?.activePrefix?.trim().toUpperCase() ?? "";
+    const oda = foldName(info?.activeRoom);
+    const onek = foldName(info?.activePrefix);
     return devices.filter((d) => {
-      // Laboratuvar seçiliyse yalnızca o odanın bilgisayarları listelenir.
-      // Odası bilinmeyen cihazlar dışarıda kalır: hangi laboratuvarda
-      // oldukları bilinmediği için "bu odada" demek doğru olmaz.
-      if (oda && (d.room ?? "").trim().toUpperCase() !== oda) return false;
-      // Ön ek süzmesi oda süzmesinden bağımsızdır; ikisi birlikte verilirse
-      // ikisi birden uygulanır.
-      // Ön ek bilgisayar adında ya da öğrencinin girdiği oda adında aranır
-      // (Rust'taki `scope_match` ile aynı kural).
-      if (
-        onek &&
-        !d.hostname.toUpperCase().startsWith(onek) &&
-        !(d.room ?? "").trim().toUpperCase().startsWith(onek)
-      )
-        return false;
+      // Yetkisi kaldırılan bilgisayar izleme ekranında durmaz; ağda görünmeye
+      // devam etse de artık bu sınıfın parçası değildir. "Cihazlar" görünümünde
+      // listelenir ve oradan yeniden yetkilendirilebilir.
+      if (d.authorization === "rejected") return false;
+      // Sınıf kapsamı yalnızca bağlı olmayanları süzer. Bağlı bir bilgisayar
+      // (örneğin adı sınıfa uymayan ama eşleştirme koduyla bağlanmış olan)
+      // her zaman listelenir: ekranı konsola gelen hiçbir bilgisayar gizli
+      // kalmamalı, öğretmen de onu yönetebilmeli.
+      if (!d.online) {
+        const room = foldName(d.room);
+        // Laboratuvar seçiliyse yalnızca o odanın bilgisayarları listelenir.
+        if (oda && room !== oda) return false;
+        // Ön ek bilgisayar adında ya da öğrencinin girdiği oda adında aranır
+        // (Rust'taki `scope_match` ile aynı kural).
+        if (onek && !foldName(d.hostname).startsWith(onek) && !room.startsWith(onek)) return false;
+      }
       if (!search) return true;
       return (
         d.hostname.toUpperCase().startsWith(search) ||
@@ -384,6 +412,15 @@ function Console() {
       );
     });
   }, [devices, appliedQuery, info?.activeRoom, info?.activePrefix]);
+
+  // Rastgele seçim en güncel listeyi okur; komut şeridi yeniden kurulmaz.
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  // Seçili sınıfa ait olup bağlı olmayan bilgisayarlar (durum çubuğu özeti).
+  const offlineNames = useMemo(
+    () => visible.filter((d) => !d.online && d.authorization === "authorized").map((d) => d.hostname),
+    [visible],
+  );
 
   const selectedDevices = useMemo(
     () => devices.filter((d) => selected.has(d.deviceId)),
@@ -438,11 +475,16 @@ function Console() {
   const usbAllBlocked = actionTargets.length > 0 && actionTargets.every((d) => d.usbBlocked);
   const actionTargetsRef = useRef(actionTargets);
   actionTargetsRef.current = actionTargets;
+  // Kısıtlama açılırken o an bağlı olmayanlar da kapsanır: konsol, kesikken
+  // kopan bilgisayara yeniden bağlandığında kısıtlamayı geri uygulamamalı.
+  const releaseTargets = selectedOnline.length > 0 ? selectedDevices : visible;
+  const releaseTargetsRef = useRef(releaseTargets);
+  releaseTargetsRef.current = releaseTargets;
 
   /** USB kısıtlamasını seçili (yoksa görünen bağlı) cihazlara uygular. */
   const blockUsb = useCallback(
     async (block: boolean) => {
-      const ids = actionTargetsRef.current.map((d) => d.deviceId);
+      const ids = (block ? actionTargetsRef : releaseTargetsRef).current.map((d) => d.deviceId);
       const n = await guard(api.blockUsb(ids, block));
       if (n !== undefined) {
         show(
@@ -791,7 +833,7 @@ function Console() {
                     : "Seçili öğrencilerin internetini geri açar",
                 onClick: () =>
                   void (async () => {
-                    const ids = actionTargets.map((d) => d.deviceId);
+                    const ids = releaseTargetsRef.current.map((d) => d.deviceId);
                     const n = await guard(api.blockInternet(ids, false));
                     if (n !== undefined) show("success", `${n} öğrencinin interneti açıldı.`);
                   })(),
@@ -942,6 +984,12 @@ function Console() {
                 disabled: selected.size === 0,
                 onClick: () => setSelected(new Set()),
               },
+              {
+                label: "Rastgele Seç",
+                icon: <Shuffle size={18} />,
+                title: "Bağlı bilgisayarlardan birini rastgele seçer (soru sormak ya da tahtaya kaldırmak için)",
+                onClick: pickRandom,
+              },
             ],
           },
         ],
@@ -999,7 +1047,7 @@ function Console() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [actionTargets.length, selectedDevices, helpDevices.length, listMode, selected.size, selectWhere, broadcast, info?.onlineCount, blockUsb, showStudentScreen, takeScreenshot, usbAllBlocked],
+    [actionTargets.length, selectedDevices, helpDevices.length, listMode, selected.size, selectWhere, broadcast, info?.onlineCount, blockUsb, showStudentScreen, takeScreenshot, usbAllBlocked, pickRandom],
   );
 
   const contextItems: (MenuItem | null)[] = menuDevice
@@ -1319,6 +1367,11 @@ function Console() {
         className={info?.className ?? "—"}
         onClassClick={() => setClassOpen(true)}
         connected={info?.onlineCount ?? devices.filter((d) => d.online).length}
+        offline={offlineNames}
+        onShowOffline={() => {
+          selectWhere((d) => !d.online && d.authorization === "authorized");
+          show("info", `Bağlı değil (${offlineNames.length}): ${offlineNames.join(", ")}`);
+        }}
         selected={selected.size}
         listed={visible.length}
         helpCount={helpDevices.length}
@@ -1366,6 +1419,12 @@ function Console() {
         open={collectionOpen}
         collection={collection}
         onClose={() => setCollectionOpen(false)}
+      />
+      <RandomPickDialog
+        device={picked}
+        onAgain={pickRandom}
+        onOpen={(id) => void openFocus(id)}
+        onClose={() => setPicked(null)}
       />
       <UpdateDialog
         update={update}

@@ -142,6 +142,16 @@ pub const BROADCAST_WINDOW: &str = "broadcast";
 /// bellektir.
 pub const ACTIVITY_WINDOW: &str = "activity";
 
+/// Öğrencinin kapatamadığı pencereler: öğretmen ekranı, etkinlik göstergesi,
+/// kilit ekranı ve "internet kesildi" sayfası. Bunları yalnızca ajan kapatır
+/// (`destroy`); kapatma isteği (Alt+F4, başlık çubuğu) yok sayılır.
+pub fn is_protected_window(label: &str) -> bool {
+    matches!(
+        label,
+        BROADCAST_WINDOW | ACTIVITY_WINDOW | LOCK_WINDOW | NETBLOCK_WINDOW
+    )
+}
+
 /// Kilit penceresinin etiketi.
 pub const LOCK_WINDOW: &str = "lock";
 /// İnternet kesikken tarayıcının sayfa alanını kaplayan pencerenin etiketi.
@@ -260,6 +270,9 @@ impl AppState {
     pub fn show_broadcast_window(&self, fullscreen: bool) {
         use tauri::Manager;
 
+        // Öğrenci yayını izlerken klavyeye dokunmaz; bilgisayar uyumasın.
+        crate::awake::set(crate::awake::Reason::Broadcast, true);
+
         let app = self.app.read().clone();
         let Some(app) = app else { return };
 
@@ -280,6 +293,16 @@ impl AppState {
         .fullscreen(fullscreen)
         .always_on_top(fullscreen)
         .decorations(!fullscreen)
+        // Pencereli modda da öğrenci yayını kapatamaz ya da simge durumuna
+        // küçültemez; yayını öğretmen bitirir.
+        .closable(false)
+        .minimizable(false)
+        // Pencere bu bilgisayarın ekran yakalamasına girmez. Öğretmen bu
+        // öğrencinin ekranını izlerken kendi ekranını yayınlarsa görüntü
+        // iki ayna arasındaki gibi sonsuz iç içe geçerdi: öğretmenin ekranı →
+        // bu pencere → öğretmenin konsolu → yine öğretmenin ekranı. Öğretmen
+        // artık yayın penceresinin yerinde arkasındaki masaüstünü görür.
+        .content_protected(true)
         .inner_size(1280.0, 760.0)
         .build();
 
@@ -289,13 +312,29 @@ impl AppState {
     }
 
     /// Öğretmen ekranı penceresini kapatır.
+    /// Öğretmen ekranı yayınını bu bilgisayarda bitirir: durumu temizler,
+    /// pencereyi kapatır ve arayüze bildirir. Yayın yoksa hiçbir şey yapmaz.
+    ///
+    /// Öğretmen yayını durdurduğunda ve bağlantı koptuğunda çağrılır; pencere
+    /// öğrenci tarafından kapatılamadığı için kopmada açık kalmamalıdır.
+    pub fn end_broadcast(&self) {
+        if self.broadcast.write().take().is_none() {
+            return;
+        }
+        *self.teacher_screen.write() = openclass_screen::ScreenBuffer::new();
+        self.close_broadcast_window();
+        self.emit("broadcast-changed", Option::<ActiveBroadcast>::None);
+    }
+
     pub fn close_broadcast_window(&self) {
         use tauri::Manager;
+
+        crate::awake::set(crate::awake::Reason::Broadcast, false);
 
         let app = self.app.read().clone();
         let Some(app) = app else { return };
         if let Some(window) = app.get_webview_window(BROADCAST_WINDOW) {
-            let _ = window.close();
+            let _ = window.destroy();
         }
     }
 
@@ -401,7 +440,7 @@ impl AppState {
         let app = self.app.read().clone();
         let Some(app) = app else { return };
         if let Some(window) = app.get_webview_window(ACTIVITY_WINDOW) {
-            let _ = window.close();
+            let _ = window.destroy();
         }
     }
 
@@ -496,7 +535,7 @@ impl AppState {
         let app = self.app.read().clone();
         let Some(app) = app else { return };
         if let Some(window) = app.get_webview_window(LOCK_WINDOW) {
-            let _ = window.close();
+            let _ = window.destroy();
         }
     }
 
@@ -525,7 +564,7 @@ impl AppState {
             }
             Cover::End => {
                 if let Some(window) = existing {
-                    let _ = window.close();
+                    let _ = window.destroy();
                 }
                 return;
             }

@@ -256,7 +256,7 @@ export function DetailsTable({
           text-[11px] text-[var(--color-text-2)]">
           <tr className="border-b border-[var(--color-stroke)]">
             <Th className="w-[180px]">Bilgisayar</Th>
-            <Th className="w-[130px]">Oda</Th>
+            <Th className="w-[130px]">Lab</Th>
             <Th className="w-[150px]">Görünen ad</Th>
             <Th className="w-[110px]">Bağlantı</Th>
             <Th className="w-[130px]">Yetki</Th>

@@ -153,8 +153,8 @@ pub fn find(destination: FileDestination, pattern: &str) -> Result<Vec<PathBuf>>
     let pattern = pattern.trim();
     let has_wildcard = pattern.contains('*');
 
-    let reader =
-        std::fs::read_dir(&root).with_context(|| format!("klasör okunamadı: {}", root.display()))?;
+    let reader = std::fs::read_dir(&root)
+        .with_context(|| format!("klasör okunamadı: {}", root.display()))?;
 
     let mut out: Vec<PathBuf> = Vec::new();
     for item in reader.flatten() {
@@ -229,7 +229,10 @@ mod tests {
     #[test]
     fn gecerli_desenler_kabul_edilir() {
         for iyi in ["sınav.zip", "*.zip", "*", "*z", "a*z", "Rapor.odt"] {
-            assert!(validate_pattern(iyi).is_ok(), "geçerli desen reddedildi: {iyi:?}");
+            assert!(
+                validate_pattern(iyi).is_ok(),
+                "geçerli desen reddedildi: {iyi:?}"
+            );
         }
     }
 
@@ -240,7 +243,10 @@ mod tests {
         assert!(matches_glob("sınav.zip", "*.zip"));
         assert!(matches_glob("a1b", "a*b"));
         assert!(!matches_glob("a1b2", "a*b"));
-        assert!(matches_glob("SINAV.ZIP", "sinav.zip"), "büyük/küçük harf duyarsız olmalı");
+        assert!(
+            matches_glob("SINAV.ZIP", "sinav.zip"),
+            "büyük/küçük harf duyarsız olmalı"
+        );
         assert!(matches_exact("SINAV.ZIP", "sinav.zip"));
         // Türkçe noktasız ı: `I` küçülunce `i` (noktalı) olur, `ı` ile eşleşmez.
         // Bu, şablon eşleştirmede beklenen UTF-8 davranışıdır.

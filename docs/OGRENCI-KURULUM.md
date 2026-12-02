@@ -79,8 +79,9 @@ Yapılandırma…
   tıklamak da aynı işi yapar.
 
 Tepsi menüsünde **Çıkış yoktur**: ders ortasında öğrencinin tek tıkla
-izlemeyi kapatabilmesi istenmez. Ajanı durdurma düğmesi yapılandırma
-penceresindedir.
+izlemeyi kapatabilmesi istenmez. Aynı nedenle yapılandırma penceresinde de
+ajanı durduran bir düğme yoktur; ajanı kaldırmak için programı Windows'tan
+kaldırın ya da otomatik başlatmayı kapatıp bilgisayarı yeniden başlatın.
 
 > Bu bir kurcalama koruması değildir. Kararlı bir kullanıcı süreci görev
 > yöneticisinden sonlandırabilir. Bunu engellemek Grup İlkesi veya hizmet

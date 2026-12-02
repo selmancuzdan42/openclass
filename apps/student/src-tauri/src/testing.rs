@@ -68,3 +68,30 @@ pub fn try_autopair(state: &AppState) -> bool {
     });
     true
 }
+
+/// Bir bildirim penceresi açıp kapatan test değişkeni.
+pub const WINDOW_CYCLE_VAR: &str = "OPENCLASS_TEST_WINDOW_CYCLE";
+
+/// Değişken ayarlıysa açılıştan kısa süre sonra bir bildirim penceresi açar
+/// ve kapatır.
+///
+/// Ajanın tek penceresi kapandığında çalışmaya devam ettiğini Windows
+/// olmadan sınamak içindir: pencere kapanınca süreç sonlanırsa bağlantı
+/// kopar ve denetçi ajanı yeniden başlatır.
+pub fn spawn_window_cycle(state: std::sync::Arc<AppState>) {
+    if !cfg!(debug_assertions) || std::env::var(WINDOW_CYCLE_VAR).is_err() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        use tauri::Manager;
+
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+        tracing::warn!("TEST MODU: bildirim penceresi açılıp kapatılacak ({WINDOW_CYCLE_VAR})");
+        state.show_notice("test".to_string());
+        tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+        let app = state.app.read().clone();
+        if let Some(window) = app.and_then(|a| a.get_webview_window("notice")) {
+            let _ = window.close();
+        }
+    });
+}

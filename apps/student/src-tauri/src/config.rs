@@ -93,6 +93,11 @@ mod hex_bytes {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
         let text = String::deserialize(d)?;
+        // Bayt konumuyla dilimlenir; ASCII dışı bir karakter dilimi harfin
+        // ortasından böler ve ajan açılışta çöker.
+        if !text.is_ascii() {
+            return Err(serde::de::Error::custom("parmak izi onaltılık değil"));
+        }
         if text.len() % 2 != 0 {
             return Err(serde::de::Error::custom(
                 "parmak izi tek sayıda karakter içeriyor",

@@ -32,7 +32,6 @@ export const api = {
   cancelHelp: () => call<void>("cancel_help"),
   clearNotices: () => call<void>("clear_notices"),
   hideConfigWindow: () => call<void>("hide_config_window"),
-  quitAgent: () => call<void>("quit_agent"),
   getBroadcast: () => call<ActiveBroadcast | null>("get_broadcast"),
   broadcastBaseUrl: () => call<string>("broadcast_base_url"),
   getRemoteControl: () => call<RemoteControl | null>("get_remote_control"),

@@ -18,8 +18,8 @@
 //! # Tepsi menüsünde neden "Çıkış" yok?
 //!
 //! Ders ortasında öğrencinin tek tıkla izlemeyi kapatabilmesi öğretmen için
-//! işlevsel bir gerileme olurdu. Ajanı durdurmak yapılandırma penceresinden
-//! yapılır. Bu bir kurcalama koruması **değildir** — görev yöneticisinden
+//! işlevsel bir gerileme olurdu. Aynı nedenle yapılandırma penceresinde de
+//! ajanı durduran bir düğme yoktur. Bu bir kurcalama koruması **değildir** — görev yöneticisinden
 //! süreç yine sonlandırılabilir; bunu engellemek işletim sistemi ilkesi
 //! gerektirir ve bu projenin kapsamı dışındadır.
 
@@ -74,14 +74,14 @@ pub fn build(app: &AppHandle, state: Arc<AppState>) -> Result<TrayHandles> {
             let state = Arc::clone(&state);
             move |app, event| match event.id().as_ref() {
                 MENU_HELP => toggle_help(Arc::clone(&state)),
-                MENU_CONFIG => show_config_window(app),
+                MENU_CONFIG => show_config_window_later(app),
                 _ => {}
             }
         })
         .on_tray_icon_event(|tray, event| {
             // Sol tıkla menü açılmıyor; çift tık yapılandırmayı getirir.
             if let TrayIconEvent::DoubleClick { .. } = event {
-                show_config_window(tray.app_handle());
+                show_config_window_later(tray.app_handle());
             }
         })
         .build(app)
@@ -200,6 +200,18 @@ fn toggle_help(state: Arc<AppState>) {
         refresh(&state);
         state.emit("status-changed", ());
     });
+}
+
+/// Yapılandırma penceresini tepsi olaylarının içinden açar.
+///
+/// Tepsi tıklamaları olay döngüsünün içinde, ana iş parçacığında işlenir.
+/// Pencere orada oluşturulursa WebView kurulurken Windows yeni olaylar
+/// dağıtır ve olay döngüsü kendi içine yeniden girer; ajan "event handler is
+/// re-entrant" hatasıyla çöker. Pencere bu yüzden ayrı bir iş parçacığından
+/// istenir ve olay döngüsü onu sıradaki turunda oluşturur.
+fn show_config_window_later(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || show_config_window(&app));
 }
 
 /// Yapılandırma penceresini açar; yoksa o anda oluşturur.

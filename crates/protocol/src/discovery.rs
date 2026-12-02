@@ -146,7 +146,7 @@ pub fn scope_match(
     hostname: &str,
     device_room: Option<&str>,
 ) -> Option<usize> {
-    let norm = |s: &str| s.trim().to_uppercase();
+    let norm = fold_name;
     let room = room.map(norm).filter(|r| !r.is_empty());
     let prefix = prefix.map(norm).filter(|p| !p.is_empty());
 
@@ -171,6 +171,23 @@ pub fn scope_match(
         score += prefix.chars().count();
     }
     Some(score)
+}
+
+/// Adları karşılaştırma için tek biçime indirger.
+///
+/// Büyük/küçük harf ayrımı kaldırılır ve Türkçe'nin dört "i" harfi (`İ`,
+/// `I`, `ı`, `i`) tek harf sayılır. Standart büyük harfe çevirme `i`'yi `I`
+/// yapar, `İ`'yi değil; bu yüzden öğrencide `Bilişim`, konsolda `BİLİŞİM`
+/// yazılmış oda adları eşleşmiyordu.
+pub fn fold_name(s: &str) -> String {
+    s.trim()
+        .chars()
+        .map(|c| match c {
+            'İ' | 'I' | 'ı' => 'i',
+            c => c,
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Bir cihazın arama sorgusuyla eşleşip eşleşmediğine karar verir.
@@ -321,6 +338,9 @@ mod tests {
         assert!(scope_match(None, Some("lab1"), "Lab120", None).is_some());
         assert!(scope_match(None, Some("LAB1"), "LAB201", None).is_none());
         assert!(scope_match(None, Some("BIL"), "BIL101", None).is_some());
+        // Türkçe "i" harfleri: `Bilişim` ile `BİLİŞİM` aynı odadır.
+        assert!(scope_match(Some("BİLİŞİM LAB"), None, "PC-01", Some("Bilişim Lab")).is_some());
+        assert!(scope_match(None, Some("bilişim"), "BILISIM-01", Some("BİLİŞİM-1")).is_some());
         // Bilgisayar adı uymuyor ama öğrenci oda adına sınıfın adını yazmış.
         assert!(scope_match(None, Some("LAB2"), "DESKTOP-1QSVN3M", Some("lab2")).is_some());
         assert!(scope_match(None, Some("LAB2"), "DESKTOP-1QSVN3M", Some("LAB1")).is_none());

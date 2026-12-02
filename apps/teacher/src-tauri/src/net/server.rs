@@ -99,8 +99,9 @@ pub async fn run(state: Arc<AppState>, cancel: CancellationToken) -> Result<()> 
                 tokio::spawn(async move {
                     if let Err(err) = handle_connection(state, acceptor, stream, peer, cancel).await {
                         // Beklenen kopmalar (öğrenci kapattı) da buraya düşer;
-                        // bu yüzden seviye warn değil debug.
-                        tracing::debug!(%peer, %err, "bağlantı sonlandı");
+                        // bu yüzden seviye warn değil. Neden, kopma şikâyetlerini
+                        // logdan çözebilmek için varsayılan seviyede yazılır.
+                        tracing::info!(%peer, error = %format!("{err:#}"), "bağlantı sonlandı");
                     }
                 });
             }
@@ -271,6 +272,24 @@ async fn handle_connection(
             });
             tracing::info!(%device_id, %hostname, "ekran akışı kendiliğinden başlatıldı");
         }
+    }
+
+    // Öğretmenin bu cihazda açık tuttuğu kısıtlamalar yeniden uygulanır.
+    // Öğrenci bunları bağlantı kopunca kaldırır; kısa bir kopmadan sonra geri
+    // gelen bilgisayar serbest kalmamalı.
+    let wanted = state.registry.wanted(device_id);
+    if wanted.internet_blocked {
+        let _ = tx.send(ServerMessage::InternetBlock { block: true }).await;
+    }
+    if wanted.usb_blocked
+        && state
+            .registry
+            .supports(device_id, openclass_protocol::MIN_AGENT_FOR_0_5_1_COMMANDS)
+    {
+        let _ = tx.send(ServerMessage::UsbBlock { block: true }).await;
+    }
+    if wanted != crate::state::WantedRestrictions::default() {
+        tracing::info!(%device_id, %hostname, ?wanted, "kısıtlamalar yeniden uygulandı");
     }
 
     // Yayın sürüyorsa geç katılan öğrenciye de bildir; bir sonraki anahtar
@@ -783,6 +802,12 @@ async fn read_loop(
     let mut ping_timer = tokio::time::interval(PING_INTERVAL);
     ping_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut ping_token: u64 = 0;
+    // Öğrenciden en son ne zaman mesaj geldi? Her yoklamaya cevap geldiği
+    // için sağlıklı bağlantıda bu süre 15 saniyeyi geçmez. Okuma zaman aşımı
+    // tek başına yetmez: döngü her yoklamada yeniden kurulduğu için hiç
+    // dolmuyor, uyuyan ya da ağdan düşen öğrenci konsolda bağlı görünmeye
+    // devam ediyordu.
+    let mut last_rx = std::time::Instant::now();
 
     loop {
         tokio::select! {
@@ -799,6 +824,9 @@ async fn read_loop(
             _ = kick.cancelled() => return Ok(()),
 
             _ = ping_timer.tick() => {
+                if last_rx.elapsed() >= IDLE_TIMEOUT {
+                    bail!("bağlantı {}s boyunca sessiz kaldı", IDLE_TIMEOUT.as_secs());
+                }
                 ping_token = ping_token.wrapping_add(1);
                 if tx.send(ServerMessage::Ping { token: ping_token }).await.is_err() {
                     bail!("yazma kanalı kapandı");
@@ -812,6 +840,7 @@ async fn read_loop(
                     Ok(Some(Err(err))) => return Err(err).context("WebSocket okuma hatası"),
                     Ok(Some(Ok(frame))) => frame,
                 };
+                last_rx = std::time::Instant::now();
 
                 match frame {
                     Message::Binary(bytes) => {
@@ -918,9 +947,11 @@ async fn handle_client_message(
             }
 
             // Arayüze yalnızca "yeni veri var" bilgisi gider; bölgelerin
-            // kendisi `ocframe://` üzerinden ikili olarak çekilir.
-            state.emit(
-                "frame",
+            // kendisi `ocframe://` üzerinden ikili olarak çekilir. Bilgi her
+            // karede ayrı olay olarak değil, kısa aralıklarla toplu gönderilir
+            // (bkz. `run_frame_notifier`).
+            state.pending_frames.lock().insert(
+                device_id,
                 FrameEvent {
                     device_id,
                     seq,
@@ -1375,13 +1406,46 @@ async fn handle_client_message(
     }
 }
 
+/// Bir cihazdan yeni ekran verisi geldiğinin arayüze bildirimi.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FrameEvent {
+pub struct FrameEvent {
     device_id: Uuid,
     seq: u64,
     width: u32,
     height: u32,
+}
+
+/// Kare bildirimlerinin arayüze gönderilme aralığı.
+const FRAME_NOTIFY_INTERVAL: Duration = Duration::from_millis(66);
+
+/// Biriken kare bildirimlerini arayüze toplu gönderir.
+///
+/// Yirmi öğrenci saniyede yüzden fazla kare gönderir. Her biri ayrı olay
+/// olduğunda arayüz bunları tek tek işlemek zorunda kalır; pencere simge
+/// durumundayken ya da ekran kilitliyken işleyemediği olaylar birikir ve
+/// öğretmen geri döndüğünde hepsi birden çalışıp konsolu dondurur. Burada
+/// cihaz başına yalnızca **en son** kare tutulur ve saniyede en çok on beş
+/// toplu olay gönderilir: birikebilecek iş, sınıfın büyüklüğünden ve geçen
+/// süreden bağımsız olarak küçük kalır.
+pub async fn run_frame_notifier(state: Arc<AppState>, cancel: CancellationToken) {
+    let mut tick = tokio::time::interval(FRAME_NOTIFY_INTERVAL);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => return,
+            _ = tick.tick() => {
+                let batch: Vec<FrameEvent> = {
+                    let mut pending = state.pending_frames.lock();
+                    if pending.is_empty() {
+                        continue;
+                    }
+                    pending.drain().map(|(_, frame)| frame).collect()
+                };
+                state.emit("frames", batch);
+            }
+        }
+    }
 }
 
 #[derive(Clone, serde::Serialize)]

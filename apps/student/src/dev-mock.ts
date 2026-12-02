@@ -67,7 +67,6 @@ const HANDLERS: Record<string, () => unknown> = {
   unpair: () => null,
   pair_with_teacher: () => null,
   hide_config_window: () => null,
-  quit_agent: () => null,
   get_broadcast: () => null,
   get_remote_control: () => null,
   get_autostart: () => ({ supported: true, enabled: false }),

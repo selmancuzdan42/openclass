@@ -84,7 +84,7 @@ pub fn set_room(state: State<'_, Arc<AppState>>, room: String) -> CmdResult<()> 
     }
     state
         .save_config()
-        .map_err(|e| format!("Oda adı kaydedilemedi: {e}"))?;
+        .map_err(|e| format!("Lab adı kaydedilemedi: {e}"))?;
 
     tracing::info!(oda = %temiz, "oda adı ayarlandı");
     // Yeni oda adı bir konsolun sınıfına uyuyor olabilir; beklemeden denensin.
@@ -230,20 +230,6 @@ pub fn hide_config_window(window: tauri::Window) -> CmdResult<()> {
     window
         .hide()
         .map_err(|e| format!("Pencere gizlenemedi: {e}"))
-}
-
-/// Ajanı tamamen durdurur.
-///
-/// Bu düğme bilinçli olarak **yapılandırma penceresindedir**, tepsi
-/// menüsünde değildir: ders ortasında öğrencinin tek tıkla izlemeyi
-/// kapatabilmesi istenmez. Bu bir kurcalama koruması değildir — süreç
-/// görev yöneticisinden yine sonlandırılabilir.
-#[tauri::command]
-pub fn quit_agent(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) -> CmdResult<()> {
-    tracing::info!("ajan yapılandırma penceresinden durduruluyor");
-    state.cancel.cancel();
-    app.exit(0);
-    Ok(())
 }
 
 /// Öğretmen ekranı yayınının durumu.

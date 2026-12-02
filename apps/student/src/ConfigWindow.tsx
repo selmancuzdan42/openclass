@@ -5,7 +5,6 @@ import {
   Link2,
   Monitor,
   Moon,
-  Power,
   RefreshCw,
   ShieldCheck,
   Sun,
@@ -119,15 +118,6 @@ export function ConfigWindow() {
         </p>
         <div className="flex items-center gap-2">
           <Button
-            tone="subtle"
-            className="!text-[var(--color-danger)]"
-            onClick={async () => {
-              await guard(api.quitAgent());
-            }}
-          >
-            <Power size={13} /> Ajanı kapat
-          </Button>
-          <Button
             tone="accent"
             className="ml-auto"
             onClick={() => void guard(api.hideConfigWindow())}
@@ -174,7 +164,7 @@ function SetupWizard({
     const temiz = room.trim();
     if (!temiz) return;
     setBusy(true);
-    const ok = await guard(api.setRoom(temiz), `Oda adı kaydedildi: ${temiz}`);
+    const ok = await guard(api.setRoom(temiz), `Lab adı kaydedildi: ${temiz}`);
     setBusy(false);
     if (ok !== undefined) onChanged();
   }
@@ -219,7 +209,7 @@ function SetupWizard({
                 yazın — örneğin <code>Lab 1</code> veya <code>201 Nolu Atölye</code>.
               </p>
 
-              <Field label="Laboratuvar / oda adı">
+              <Field label="Lab adı">
                 <TextInput
                   className="w-full"
                   value={room}
@@ -244,7 +234,7 @@ function SetupWizard({
                 <Button
                   tone="subtle"
                   disabled={busy}
-                  title="Oda adı sonradan yapılandırma penceresinden girilebilir"
+                  title="Lab adı sonradan yapılandırma penceresinden girilebilir"
                   onClick={() => void guard(api.setRoom("")).then(onChanged)}
                 >
                   Şimdilik atla
@@ -397,14 +387,14 @@ function RoomCard({
     setBusy(true);
     const ok = await guard(
       api.setRoom(room.trim()),
-      room.trim() ? `Oda adı kaydedildi: ${room.trim()}` : "Oda adı temizlendi.",
+      room.trim() ? `Lab adı kaydedildi: ${room.trim()}` : "Lab adı temizlendi.",
     );
     setBusy(false);
     if (ok !== undefined) onChanged();
   }
 
   return (
-    <Card title="Laboratuvar / oda">
+    <Card title="Lab adı">
       <div className="space-y-2 px-3 py-2.5">
         <p className="text-[11px] leading-relaxed text-[var(--color-text-2)]">
           Öğretmen konsolu bilgisayarları bu ada göre gruplar. Aynı
@@ -412,7 +402,7 @@ function RoomCard({
         </p>
         <div className="flex items-end gap-2">
           <div className="flex-1">
-            <Field label="Oda adı">
+            <Field label="Lab adı">
               <TextInput
                 className="w-full"
                 value={room}

@@ -1,7 +1,7 @@
 /** Komut şeridinden açılan iletişim kutuları. */
 import { useEffect, useMemo, useState } from "react";
 
-import { api, AUDIT_LABELS, formatTime, sendCrashReport } from "./api";
+import { api, AUDIT_LABELS, foldName, formatTime, sendCrashReport } from "./api";
 import { ScreenCanvas } from "@openclass/screen-view";
 import { useLiveFrame } from "./frames";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
@@ -24,6 +24,7 @@ import {
   Power,
   RefreshCw,
   RotateCw,
+  Shuffle,
   Trash2,
   X,
 } from "lucide-react";
@@ -364,7 +365,7 @@ export function SettingsDialog({
               {info?.activePrefix
                 ? `Adı ${info.activePrefix} ile başlayan bilgisayarlar`
                 : info?.activeRoom
-                  ? `Oda adı “${info.activeRoom}” olan bilgisayarlar`
+                  ? `Lab adı “${info.activeRoom}” olan bilgisayarlar`
                   : "Tüm bilgisayarlar"}
             </span>
           </span>
@@ -641,14 +642,11 @@ function classChoice(group: DeviceGroup): ClassChoice {
 
 /** Bir cihazın verilen kapsama girip girmediği (Rust'taki `scope_match` ile aynı kural). */
 function inChoice(device: DeviceView, choice: ClassChoice): boolean {
-  const room = choice.room.trim().toUpperCase();
-  const prefix = choice.prefix.trim().toUpperCase();
-  if (room && (device.room ?? "").trim().toUpperCase() !== room) return false;
-  if (
-    prefix &&
-    !device.hostname.trim().toUpperCase().startsWith(prefix) &&
-    !(device.room ?? "").trim().toUpperCase().startsWith(prefix)
-  )
+  const room = foldName(choice.room);
+  const prefix = foldName(choice.prefix);
+  const deviceRoom = foldName(device.room);
+  if (room && deviceRoom !== room) return false;
+  if (prefix && !foldName(device.hostname).startsWith(prefix) && !deviceRoom.startsWith(prefix))
     return false;
   return true;
 }
@@ -860,7 +858,7 @@ export function ClassPickerDialog({
                           Adı <code>{c.prefix}</code> ile başlayanlar
                         </>
                       ) : (
-                        <>Oda adı “{c.room}” olanlar</>
+                        <>Lab adı “{c.room}” olanlar</>
                       )}
                       {" · "}
                       {members.filter((d) => d.online).length}/{members.length} bağlı
@@ -938,7 +936,7 @@ export function ClassPickerDialog({
               {(
                 [
                   ["prefix", "Bilgisayar adına göre"],
-                  ["room", "Oda adına göre"],
+                  ["room", "Lab adına göre"],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -982,8 +980,8 @@ export function ClassPickerDialog({
               </>
             ) : (
               <Field
-                label="Oda adı"
-                hint="Öğrenci bilgisayarlarında kurulumda girilen laboratuvar adı. Sınıf bu adla kaydedilir."
+                label="Lab adı"
+                hint="Öğrenci bilgisayarlarında kurulumda girilen lab adı. Sınıf bu adla kaydedilir."
               >
                 <TextInput
                   className="w-full"
@@ -1353,6 +1351,18 @@ export function CollectDialog({
     void api.getDownloadRoot().then(setSaveDir).catch(() => setSaveDir(""));
   }, [open]);
 
+  /** Toplananların kaydedileceği klasörü öğretmenin kendi bilgisayarında seçtirir. */
+  async function chooseSaveDir() {
+    const picked = await openFileDialog({
+      directory: true,
+      multiple: false,
+      title: "Toplanan dosyalar nereye kaydedilsin?",
+    });
+    if (typeof picked !== "string") return;
+    const applied = await guard(api.setDownloadRoot(picked));
+    if (applied !== undefined) setSaveDir(applied);
+  }
+
   async function collect() {
     const p = pattern.trim();
     if (!p) {
@@ -1452,12 +1462,16 @@ export function CollectDialog({
             <span data-selectable className="min-w-0 truncate text-[11.5px]" title={saveDir}>
               {saveDir || "Belgeler\\OpenClass\\Toplanan"}
             </span>
-            <Button className="ml-auto shrink-0" onClick={() => void guard(api.openDownloadsDir())}>
+            <Button className="ml-auto shrink-0" onClick={chooseSaveDir}>
+              Değiştir
+            </Button>
+            <Button className="shrink-0" onClick={() => void guard(api.openDownloadsDir())}>
               Aç
             </Button>
           </div>
           <p className="mt-1.5 text-[11px] text-[var(--color-text-3)]">
-            Her öğrencinin dosyaları kendi bilgisayar adını taşıyan klasöre kaydedilir.
+            Her öğrencinin dosyaları, bu klasörün içinde kendi bilgisayar adını taşıyan klasöre
+            kaydedilir. Seçiminiz sonraki toplamalarda da geçerlidir.
           </p>
         </Step>
 
@@ -1612,6 +1626,66 @@ export function CollectResultsDialog({
             kaydedildi.
             {collection.deleteSource && " Teslim edilen dosyalar öğrenci bilgisayarından silindi."}
           </p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------- rastgele seçim
+
+/**
+ * Rastgele seçilen öğrenciyi büyük yazıyla gösterir.
+ *
+ * Seçim bağlı bilgisayarlar arasından yapılır; "Yeniden seç" aynı öğrenciyi
+ * art arda getirmez.
+ */
+export function RandomPickDialog({
+  device,
+  onAgain,
+  onOpen,
+  onClose,
+}: {
+  device: DeviceView | null;
+  onAgain: () => void;
+  /** Seçilen öğrencinin ekranını büyütür. */
+  onOpen: (deviceId: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal
+      open={device !== null}
+      title="Rastgele seçim"
+      onClose={onClose}
+      footer={
+        <>
+          <Button className="mr-auto" onClick={onAgain}>
+            <Shuffle size={13} /> Yeniden seç
+          </Button>
+          <Button onClick={onClose}>Kapat</Button>
+          <Button
+            tone="accent"
+            onClick={() => {
+              if (device) onOpen(device.deviceId);
+              onClose();
+            }}
+          >
+            <Monitor size={13} /> Ekranını aç
+          </Button>
+        </>
+      }
+    >
+      {device && (
+        <div className="flex flex-col items-center gap-2 px-4 py-7 text-center">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-[var(--color-text-3)]">
+            Seçilen bilgisayar
+          </span>
+          <span key={device.deviceId} className="oc-pop text-[34px] font-semibold leading-tight tracking-tight">
+            {device.displayName || device.hostname}
+          </span>
+          {device.displayName && (
+            <span className="text-[12px] text-[var(--color-text-2)]">{device.hostname}</span>
+          )}
         </div>
       )}
     </Modal>

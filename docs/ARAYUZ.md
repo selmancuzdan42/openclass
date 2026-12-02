@@ -131,8 +131,8 @@ paylaşım sırasında belirgin biçimde değişir.
 ### Neden tepsi menüsünde "Çıkış" yok?
 
 Ders ortasında öğrencinin tek tıkla izlemeyi kapatabilmesi öğretmen için
-işlevsel bir gerileme olurdu. Ajanı durdurma düğmesi yapılandırma
-penceresindedir. Bu bir kurcalama koruması **değildir** — görev
+işlevsel bir gerileme olurdu. Aynı nedenle yapılandırma penceresinde de
+ajanı durduran bir düğme yoktur. Bu bir kurcalama koruması **değildir** — görev
 yöneticisinden süreç yine sonlandırılabilir; bunu engellemek işletim sistemi
 ilkesi gerektirir ve bu projenin kapsamı dışındadır.
 

@@ -174,6 +174,8 @@ fn bootstrap() -> Result<Arc<AppState>> {
         }
     }
     let teacher_id = config.teacher_id;
+    // Öğretmenin seçtiği kayıt klasörü hâlâ duruyorsa kullanılır.
+    let download_root = config.download_root.clone().filter(|p| p.is_dir());
     let tls = TlsIdentity::load_or_create(&secrets_dir).context("TLS kimliği hazırlanamadı")?;
     let db = Db::open(&db_path)?;
 
@@ -199,7 +201,8 @@ fn bootstrap() -> Result<Arc<AppState>> {
         browse: RwLock::new(None),
         active_downloads: RwLock::new(HashMap::new()),
         collection: RwLock::new(None),
-        download_root: RwLock::new(None),
+        pending_frames: parking_lot::Mutex::new(HashMap::new()),
+        download_root: RwLock::new(download_root),
         controlled_device: RwLock::new(None),
         broadcast: RwLock::new(None),
         broadcast_keyframe_requested: std::sync::atomic::AtomicBool::new(false),
@@ -229,6 +232,11 @@ fn spawn_network_services(state: Arc<AppState>) {
             }
         }
     });
+
+    tauri::async_runtime::spawn(net::server::run_frame_notifier(
+        Arc::clone(&state),
+        cancel.clone(),
+    ));
 
     tauri::async_runtime::spawn({
         let state = Arc::clone(&state);

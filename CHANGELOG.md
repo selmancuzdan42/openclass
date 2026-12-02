@@ -3,6 +3,60 @@
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) biçimini,
 sürüm numaraları [Semantic Versioning](https://semver.org/lang/tr/) kurallarını izler.
 
+## [0.7.0] — 2026-12-02
+
+Öğretmen ve öğrenci programı birlikte güncellenmelidir. Bu sürümdeki
+Windows'a özgü düzeltmelerin çoğu yalnızca derlenip lint'ten geçirildi;
+okulda sınanması gerekir.
+
+### Eklendi
+- **Rastgele öğrenci seçimi.** "Seçim" sekmesindeki "Rastgele Seç" bağlı
+  bilgisayarlardan birini seçip adını büyük yazıyla gösterir.
+- **Bağlı olmayanların özeti.** Durum çubuğunda seçili sınıftan eksik olan
+  bilgisayarların sayısı ve adları görünür.
+- **Toplama klasörü seçimi.** "Dosya topla" penceresinde kayıt klasörü
+  değiştirilebilir; seçim konsol kapatılıp açıldığında da korunur.
+- **Kısıtlamalar yeniden bağlanınca geri gelir.** İnterneti ya da USB'si
+  kesilmiş bir bilgisayar kopup yeniden bağlanırsa konsol kısıtlamayı
+  yeniden uygular. Kısıtlama açıldığında, o an bağlı olmayan bilgisayarlar
+  için de unutulur.
+- Öğrenci ajanı Windows Güvenlik Duvarı iznini açılışta kendisi ekler.
+- Kilit ve öğretmen ekranı yayını sürerken öğrenci bilgisayarı uykuya
+  geçmez.
+
+### Değiştirildi
+- Arayüzde "oda adı" yerine "lab adı" yazılır.
+- **Öğrenci penceresinden "Ajanı kapat" düğmesi kaldırıldı.**
+- Öğrenci, öğretmen ekranı yayını penceresini kapatamaz ve küçültemez;
+  bağlantı koparsa pencere kendiliğinden kapanır.
+- Yetkisi kaldırılan bilgisayar izleme ekranından kalkar; "Cihazlar"
+  görünümünde listelenmeye devam eder.
+- Bağlı olan her bilgisayar, adı sınıfa uymasa da listede görünür.
+- Lab adı karşılaştırmasında büyük/küçük harf ve Türkçe "i" harfleri
+  (`İ`, `I`, `ı`, `i`) fark etmez.
+
+### Düzeltildi
+- **Bir pencere kapanınca öğrenci ajanı sonlanıyordu.** Yayın durdurulduğunda,
+  kilit açıldığında ya da bildirim kapatıldığında bağlantı kopuyor, ajan
+  birkaç saniye sonra yeniden bağlanıyor, internet ve USB kısıtlamaları
+  düşüyordu ("İnterneti Kes"e iki kez basma gereği).
+- **Tepsi simgesinden yapılandırma penceresi açılınca ajan çöküyordu**
+  ("event handler is re-entrant").
+- **Sonsuz ayna.** Öğretmen, ekranını izlediği öğrenciye kendi ekranını
+  yayınladığında görüntü iç içe tekrarlanıyordu; yayın penceresi artık
+  öğrencinin ekran yakalamasına girmez.
+- **Ölü bağlantı fark edilmiyordu.** Konsol donduğunda ya da uyuduğunda
+  öğrenci "bağlı" kalıp yeniden bağlanmayı denemiyor, uyuyan öğrenci de
+  konsolda bağlı görünüyordu. İki taraf da 45 saniye sessizlikten sonra
+  bağlantıyı bırakır.
+- Kilit açıldıktan sonra klavye ve fare kilitli kalabiliyordu.
+- Kilitliyken Ctrl+Alt+Del ile girdi engeli aşılabiliyordu.
+- Kare bildirimleri arayüze toplu gönderilir; konsol simge durumundayken
+  biriken bildirimler dönüşte konsolu dondurabiliyordu.
+- "Dosya Al" gezgininde klasörler dosya olarak görünüyordu.
+- İnternet engeli uygulanırken öğrencinin bağlantısı bekliyordu.
+- Bozuk yapılandırma dosyası öğrenci ajanını açılışta çökertebiliyordu.
+
 ## [0.6.1] — 2026-11-27
 
 Öğretmen ve öğrenci programı birlikte güncellenmelidir.

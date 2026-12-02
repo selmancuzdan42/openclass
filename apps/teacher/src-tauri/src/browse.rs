@@ -273,6 +273,32 @@ impl BrowseSession {
     }
 }
 
+/// Arayüze gönderilen klasör girdisi.
+///
+/// Protokoldeki [`BrowseEntry`] alan adlarını olduğu gibi (`is_dir`) taşır;
+/// arayüz ise `isDir` okur. Dönüştürülmeden gönderildiğinde alan hiç
+/// bulunamıyor ve bütün klasörler dosya gibi görünüyordu: içine girilemiyor,
+/// yanlarında "indir" düğmesi çıkıyordu.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryView {
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified: i64,
+}
+
+impl From<&BrowseEntry> for EntryView {
+    fn from(e: &BrowseEntry) -> Self {
+        Self {
+            name: e.name.clone(),
+            is_dir: e.is_dir,
+            size: e.size,
+            modified: e.modified,
+        }
+    }
+}
+
 /// Arayüze gönderilen gezgin görünümü.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,7 +307,7 @@ pub struct BrowseView {
     pub hostname: String,
     pub path: String,
     pub roots: Vec<BrowseRoot>,
-    pub entries: Vec<BrowseEntry>,
+    pub entries: Vec<EntryView>,
     pub loading: bool,
     pub error: Option<String>,
     pub download: Option<DownloadView>,
@@ -294,7 +320,7 @@ impl From<&BrowseSession> for BrowseView {
             hostname: s.hostname.clone(),
             path: s.path.clone(),
             roots: s.roots.clone(),
-            entries: s.entries.clone(),
+            entries: s.entries.iter().map(EntryView::from).collect(),
             loading: s.loading,
             error: s.error.clone(),
             download: s.download_view.clone(),
@@ -305,6 +331,19 @@ impl From<&BrowseSession> for BrowseView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn klasor_bilgisi_arayuzun_okudugu_adla_gider() {
+        let mut session = BrowseSession::new(Uuid::new_v4(), "LAB101".into());
+        session.entries = vec![BrowseEntry {
+            name: "Ödevler".into(),
+            is_dir: true,
+            size: 0,
+            modified: 0,
+        }];
+        let json = serde_json::to_value(BrowseView::from(&session)).unwrap();
+        assert_eq!(json["entries"][0]["isDir"], true);
+    }
 
     #[test]
     fn yol_bilesenleri_temizlenir() {

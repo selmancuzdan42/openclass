@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import { ToastProvider } from "./components";
 import { BroadcastWindow } from "./BroadcastWindow";
 import { ActivityIndicator } from "./ActivityIndicator";
@@ -28,6 +30,15 @@ import { NoticeWindow } from "./NoticeWindow";
  */
 export default function App() {
   const view = new URLSearchParams(window.location.search).get("view");
+
+  // Öğrencinin kapatamadığı pencerelerde (yayın, kilit, uyarı) sağ tık menüsü
+  // de açılmaz: menüdeki "yeniden yükle" gibi seçenekler pencereyi bozardı.
+  useEffect(() => {
+    if (!view || view === "notice") return;
+    const block = (e: Event) => e.preventDefault();
+    window.addEventListener("contextmenu", block);
+    return () => window.removeEventListener("contextmenu", block);
+  }, [view]);
 
   if (view === "broadcast") {
     return <BroadcastWindow />;

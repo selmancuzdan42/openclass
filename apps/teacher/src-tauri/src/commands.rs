@@ -94,6 +94,7 @@ pub async fn revoke_device(state: State<'_, Arc<AppState>>, device_id: String) -
             .await;
     }
     state.registry.detach(id);
+    state.registry.clear_wanted(id);
     state.notify_devices_changed();
     Ok(())
 }
@@ -1134,6 +1135,13 @@ pub async fn block_internet(
     let mut sent = 0usize;
     for raw in &device_ids {
         let id = parse_id(raw)?;
+        // Engel açılırken cihaz o an bağlı olmasa da kayıt silinir; yoksa
+        // yeniden bağlandığında engel kendiliğinden geri gelirdi.
+        if !block {
+            state
+                .registry
+                .update_wanted(id, |w| w.internet_blocked = false);
+        }
         if let Some(tx) = state.registry.sender(id) {
             if tx
                 .send(ServerMessage::InternetBlock { block })
@@ -1150,6 +1158,10 @@ pub async fn block_internet(
                     None,
                 );
                 sent += 1;
+                // Öğrenci yeniden bağlanırsa engel yeniden uygulansın.
+                state
+                    .registry
+                    .update_wanted(id, |w| w.internet_blocked = block);
             }
         }
     }
@@ -1501,12 +1513,21 @@ pub fn set_download_root(
             let _ = std::fs::remove_file(&deneme);
 
             let gosterim = yol.to_string_lossy().into_owned();
-            *state.download_root.write() = Some(yol);
+            *state.download_root.write() = Some(yol.clone());
+            // Seçim kalıcıdır; konsol yeniden açıldığında da geçerlidir.
+            state.config.write().download_root = Some(yol);
+            state
+                .save_config()
+                .map_err(|e| fail("Ayarlar kaydedilemedi", e))?;
             tracing::info!(klasor = %gosterim, "indirme klasörü değişti");
             Ok(gosterim)
         }
         _ => {
             *state.download_root.write() = None;
+            state.config.write().download_root = None;
+            state
+                .save_config()
+                .map_err(|e| fail("Ayarlar kaydedilemedi", e))?;
             let dir =
                 crate::browse::downloads_dir(None).map_err(|e| fail("Klasör bulunamadı", e))?;
             tracing::info!("indirme klasörü varsayılana döndü");
@@ -1684,6 +1705,11 @@ pub async fn block_usb(
     let mut unsupported = 0usize;
     for raw in &device_ids {
         let id = parse_id(raw)?;
+        // Kısıtlama açılırken cihaz o an bağlı olmasa da kayıt silinir; yoksa
+        // yeniden bağlandığında kısıtlama kendiliğinden geri gelirdi.
+        if !block {
+            state.registry.update_wanted(id, |w| w.usb_blocked = false);
+        }
         let Some(tx) = state.registry.sender(id) else {
             continue;
         };
@@ -1703,6 +1729,7 @@ pub async fn block_usb(
             AuditKind::UsbUnblocked
         };
         state.db.audit(kind, Some(id), None);
+        state.registry.update_wanted(id, |w| w.usb_blocked = block);
         sent += 1;
     }
 

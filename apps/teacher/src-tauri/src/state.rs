@@ -159,6 +159,20 @@ pub struct Registry {
     waiting_keys: RwLock<HashMap<Uuid, Vec<u8>>>,
     /// Yetkisi kaldırılmışken başvurduğu denetim kaydına yazılmış cihazlar.
     rejected_seen: RwLock<std::collections::HashSet<Uuid>>,
+    /// Öğretmenin cihazlarda açık tutmak istediği kısıtlamalar.
+    wanted: RwLock<HashMap<Uuid, WantedRestrictions>>,
+}
+
+/// Öğretmenin bir cihazda yürürlükte olmasını istediği kısıtlamalar.
+///
+/// Kısıtlamalar öğrencide oturuma bağlıdır ve bağlantı kopunca kalkar. Öğrenci
+/// kısa bir kopmadan ya da yeniden başlatmadan sonra geri geldiğinde konsol
+/// bunları yeniden uygular; aksi hâlde interneti kesilmiş bir sınıfta yeniden
+/// bağlanan her bilgisayar serbest kalırdı. Konsol kapanınca unutulur.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct WantedRestrictions {
+    pub internet_blocked: bool,
+    pub usb_blocked: bool,
 }
 
 impl Default for Registry {
@@ -176,6 +190,7 @@ impl Registry {
             screens: RwLock::new(HashMap::new()),
             waiting_keys: RwLock::new(HashMap::new()),
             rejected_seen: RwLock::new(Default::default()),
+            wanted: RwLock::new(HashMap::new()),
         }
     }
 
@@ -223,6 +238,30 @@ impl Registry {
     /// denetim kaydına yazmak tabloyu günde on binlerce satırla doldurur.
     pub fn first_rejection(&self, device_id: Uuid) -> bool {
         self.rejected_seen.write().insert(device_id)
+    }
+
+    /// Cihaz için istenen kısıtlamaları günceller.
+    pub fn update_wanted(&self, device_id: Uuid, f: impl FnOnce(&mut WantedRestrictions)) {
+        let mut guard = self.wanted.write();
+        let entry = guard.entry(device_id).or_default();
+        f(entry);
+        if *entry == WantedRestrictions::default() {
+            guard.remove(&device_id);
+        }
+    }
+
+    /// Cihaz yeniden bağlandığında uygulanacak kısıtlamalar.
+    pub fn wanted(&self, device_id: Uuid) -> WantedRestrictions {
+        self.wanted
+            .read()
+            .get(&device_id)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Cihaz için istenen bütün kısıtlamaları unutur (yetki kaldırıldığında).
+    pub fn clear_wanted(&self, device_id: Uuid) {
+        self.wanted.write().remove(&device_id);
     }
 
     // --------------------------------------------------------------- bağlantı
@@ -511,8 +550,7 @@ pub struct AppState {
     pub active_downloads: RwLock<HashMap<Uuid, crate::browse::Download>>,
     /// Öğretmenin seçtiği indirme klasörü.
     ///
-    /// Oturum boyunca hatırlanır; her indirmede yeniden sorulmaz. Diske
-    /// yazılmaz — yapılandırmaya girmesi gerekirse 0.3.0'da eklenir.
+    /// Yapılandırmaya da yazılır; konsol yeniden açıldığında seçim korunur.
     pub download_root: RwLock<Option<std::path::PathBuf>>,
     /// Yürüyen ve biten dosya gönderimleri.
     pub transfers: RwLock<HashMap<Uuid, crate::transfer::TransferView>>,
@@ -522,6 +560,8 @@ pub struct AppState {
     pub broadcast: RwLock<Option<crate::broadcast::BroadcastHandle>>,
     /// Bir öğrenci yayında eksik parça bildirdi; sonraki kare anahtar olmalı.
     pub(crate) broadcast_keyframe_requested: std::sync::atomic::AtomicBool,
+    /// Arayüze henüz bildirilmemiş, cihaz başına en son ekran karesi.
+    pub pending_frames: parking_lot::Mutex<HashMap<Uuid, crate::net::server::FrameEvent>>,
     /// Son dosya toplama işleminin durumu (bkz. [`crate::collect`]).
     pub collection: RwLock<Option<crate::collect::Collection>>,
     /// Ağ servisleri başlatılamadıysa sebebi.
@@ -733,6 +773,23 @@ mod tests {
             reg.screen_blob(id, 0).is_none(),
             "bağlantı kopunca eski ekran verisi atılmalı"
         );
+    }
+
+    #[test]
+    fn istenen_kisitlamalar_cihaz_basina_hatirlanir() {
+        let reg = Registry::new();
+        let id = Uuid::new_v4();
+        assert_eq!(reg.wanted(id), WantedRestrictions::default());
+
+        reg.update_wanted(id, |w| w.internet_blocked = true);
+        reg.update_wanted(id, |w| w.usb_blocked = true);
+        assert!(reg.wanted(id).internet_blocked && reg.wanted(id).usb_blocked);
+
+        // Biri açılınca diğeri kalır; ikisi de açılınca kayıt silinir.
+        reg.update_wanted(id, |w| w.internet_blocked = false);
+        assert!(!reg.wanted(id).internet_blocked && reg.wanted(id).usb_blocked);
+        reg.update_wanted(id, |w| w.usb_blocked = false);
+        assert_eq!(reg.wanted(id), WantedRestrictions::default());
     }
 
     #[test]

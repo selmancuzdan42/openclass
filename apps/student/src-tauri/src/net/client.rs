@@ -189,6 +189,9 @@ async fn end_session(state: &Arc<AppState>) {
     state.stop_remote_control();
     state.unlock_screen();
     state.stop_browsing();
+    // Öğretmen ekranı penceresi öğrenci tarafından kapatılamaz; yayın
+    // sürerken bağlantı koptuysa pencere burada kapanır.
+    state.end_broadcast();
     // Tuş izlemesi oturuma bağlıdır: bağlantı kopunca kendiliğinden kapanır.
     crate::keymon::stop();
     // USB kısıtlaması ve internet engeli de öyle: öğretmen yokken bilgisayar
@@ -258,12 +261,12 @@ pub fn scope_hint(state: &AppState) -> Option<String> {
         .max_by_key(|t| t.last_seen)?;
     let class = match (live.prefix.as_deref(), live.room.as_deref()) {
         (Some(prefix), _) => format!("adı {prefix} ile başlayan bilgisayarları"),
-        (None, Some(room)) => format!("{room} odasındaki bilgisayarları"),
+        (None, Some(room)) => format!("lab adı {room} olan bilgisayarları"),
         (None, None) => return None,
     };
     Some(format!(
         "Öğretmen konsolu ({}) görülüyor, ama yalnızca {class} yönetiyor. Bu bilgisayarın adı \
-         {}. Kendiliğinden bağlanması için oda adına sınıfın adını yazın, Windows bilgisayar \
+         {}. Kendiliğinden bağlanması için lab adına sınıfın adını yazın, Windows bilgisayar \
          adını değiştirip yeniden başlatın ya da eşleştirme kodu girin.",
         live.teacher_name, state.hostname
     ))
@@ -730,6 +733,15 @@ async fn session_loop(
     let mut retry_timer = tokio::time::interval(CAPTURE_RETRY_INTERVAL);
     retry_timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
+    // Öğretmenden en son ne zaman mesaj geldi? Konsol 15 saniyede bir yoklar;
+    // bu süre aşılırsa bağlantı ölüdür. Okuma zaman aşımı tek başına yetmez:
+    // döngü her kare zamanlayıcısında yeniden kurulduğu için yayın sürerken
+    // hiç dolmuyor, konsol donduğunda ya da uyuduğunda ajan ölü bağlantıda
+    // "bağlı" kalıyor ve yeniden bağlanmayı denemiyordu.
+    let mut last_rx = Instant::now();
+    let mut idle_check = tokio::time::interval(Duration::from_secs(5));
+    idle_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
     // Süren yakalama başlatma denemesi. Yakalamanın kurulması saniyeler
     // sürebilir (arka ucun ilk kareyi beklemesi, yeniden denemeler); ayrı bir
     // iş parçacığında yürür ki bu sırada öğretmenin komutları beklemesin.
@@ -749,6 +761,12 @@ async fn session_loop(
             _ = cancel.cancelled() => {
                 if let Some(s) = ctx.stream.take() { s.stop(state); }
                 return Ok(());
+            }
+
+            _ = idle_check.tick() => {
+                if last_rx.elapsed() >= IDLE_TIMEOUT {
+                    bail!("Öğretmen konsolundan {}s boyunca yanıt gelmedi.", IDLE_TIMEOUT.as_secs());
+                }
             }
 
             // Öğretmen yayın istiyor ama yakalama çalışmıyor: yeniden dene.
@@ -799,6 +817,7 @@ async fn session_loop(
                     Ok(Some(Err(err))) => return Err(err).context("WebSocket okuma hatası"),
                     Ok(Some(Ok(f))) => f,
                 };
+                last_rx = Instant::now();
 
                 let Message::Binary(bytes) = frame else {
                     if matches!(frame, Message::Close(_)) { return Ok(()); }
@@ -1135,7 +1154,13 @@ async fn handle_server_message(
         }
 
         ServerMessage::InternetBlock { block } => {
-            match crate::netblock::set_internet_blocked(block) {
+            // `netsh` ve `hosts` yazımı saniyeler sürebilir; ağ çalıştırıcısını
+            // bloklamamak için ayrı iş parçacığında yapılır.
+            let applied =
+                tokio::task::spawn_blocking(move || crate::netblock::set_internet_blocked(block))
+                    .await
+                    .unwrap_or_else(|err| Err(format!("engelleme görevi başarısız: {err}")));
+            match applied {
                 Ok(blocked) => {
                     tracing::info!(blocked, "internet engelleme uygulandı");
                     // Engel sessiz uygulanmaz: değişiklik öğrenciye bildirilir.
@@ -1497,13 +1522,7 @@ async fn handle_server_message(
                 token.cancel();
             }
             tracing::info!("öğretmen ekranı yayını bitti");
-            *state.broadcast.write() = None;
-            *state.teacher_screen.write() = openclass_screen::ScreenBuffer::new();
-            state.close_broadcast_window();
-            state.emit(
-                "broadcast-changed",
-                Option::<crate::state::ActiveBroadcast>::None,
-            );
+            state.end_broadcast();
         }
 
         ServerMessage::RequestKeyframe { .. } => {

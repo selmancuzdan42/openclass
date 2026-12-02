@@ -23,6 +23,15 @@ import type {
   ServerInfo,
 } from "./types";
 
+/**
+ * Adları karşılaştırma için tek biçime indirger (Rust'taki `fold_name` ile
+ * aynı kural): büyük/küçük harf ayrımı kalkar ve Türkçe'nin dört "i" harfi
+ * tek harf sayılır. `Bilişim` ile `BİLİŞİM` aynı ad olur.
+ */
+export function foldName(text: string | null | undefined): string {
+  return (text ?? "").trim().replace(/[İIı]/g, "i").toLowerCase();
+}
+
 /** `invoke` hatalarını her zaman `Error` nesnesine çevirir. */
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {

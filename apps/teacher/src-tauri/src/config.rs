@@ -63,6 +63,9 @@ pub struct TeacherConfig {
     /// kutusunun tersidir. `false` iken konsol son seçilen sınıfla açılır.
     pub ask_at_startup: bool,
     pub groups: Vec<DeviceGroup>,
+    /// Toplanan ve indirilen dosyaların kaydedileceği klasör; seçilmediyse
+    /// `Belgeler\OpenClass\Toplanan` kullanılır.
+    pub download_root: Option<std::path::PathBuf>,
 }
 
 impl Default for TeacherConfig {
@@ -78,6 +81,7 @@ impl Default for TeacherConfig {
             active_prefix: None,
             ask_at_startup: true,
             groups: Vec::new(),
+            download_root: None,
         }
     }
 }

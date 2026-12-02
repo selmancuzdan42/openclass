@@ -17,6 +17,8 @@ export function StatusBar({
   className,
   onClassClick,
   connected,
+  offline,
+  onShowOffline,
   selected,
   listed,
   helpCount,
@@ -33,6 +35,10 @@ export function StatusBar({
   /** Sınıf adına tıklanınca sınıf seçim penceresi açılır. */
   onClassClick: () => void;
   connected: number;
+  /** Seçili sınıfa ait olup şu an bağlı olmayan bilgisayarların adları. */
+  offline: string[];
+  /** Bağlı olmayanların listesini gösterir. */
+  onShowOffline: () => void;
   selected: number;
   /** Seçili sınıfta (ve aramada) listelenen cihaz sayısı. */
   listed: number;
@@ -64,6 +70,20 @@ export function StatusBar({
 
       <Divider />
       <Metric label="Bağlı" value={connected} />
+      {offline.length > 0 && (
+        // Sınıftan eksik olanlar bir bakışta görünsün: kapalı, uykuda ya da
+        // ağdan düşmüş bilgisayarlar.
+        <button
+          type="button"
+          onClick={onShowOffline}
+          title={`Bağlı değil: ${offline.join(", ")}`}
+          className="flex items-center gap-1 rounded bg-[var(--color-warn)]/15 px-1.5
+            font-medium text-[var(--color-warn)] hover:bg-[var(--color-warn)]/25"
+        >
+          <WifiOff size={11} />
+          {offline.length} bağlı değil
+        </button>
+      )}
       <Metric label="Seçili" value={selected} />
       <Metric label="Listede" value={listed} />
 

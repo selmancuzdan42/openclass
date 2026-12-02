@@ -9,11 +9,13 @@
 //! içermez: ekran paylaşımının aktif olduğu her zaman arayüzde görünür.
 
 mod autostart;
+mod awake;
 mod browse;
 mod collect;
 mod commands;
 mod config;
 mod devblock;
+mod firewall;
 mod identity;
 mod input;
 mod keymon;
@@ -89,6 +91,10 @@ pub fn run() {
         }
     }
 
+    // Konsolun aramasını duyabilmek için güvenlik duvarı izni; Windows'un
+    // sorusu her bilgisayarda çıkmadığı için ajan kendisi ekler.
+    std::thread::spawn(firewall::ensure_allowed);
+
     // İnternet engeli de oturuma bağlıdır ve güvenlik duvarında kalıcıdır;
     // önceki çalışmadan kaldıysa kaldırılır. `netsh` yavaş olabildiği için
     // açılışı bekletmemek üzere ayrı iş parçacığında yapılır.
@@ -146,7 +152,6 @@ pub fn run() {
             commands::cancel_help,
             commands::clear_notices,
             commands::hide_config_window,
-            commands::quit_agent,
             commands::get_broadcast,
             commands::get_remote_control,
             commands::get_autostart,
@@ -190,6 +195,7 @@ pub fn run() {
                 }
 
                 spawn_network_services(Arc::clone(&state));
+                testing::spawn_window_cycle(Arc::clone(&state));
                 Ok(())
             }
         })
@@ -198,7 +204,13 @@ pub fn run() {
             // sürdürür. Pencere gizlenmez, **yok edilir**: WebView süreci
             // kapanır ve belleği geri verir. Düşük bellekli laboratuvar
             // makinelerinde bu fark belirleyici.
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Öğretmen ekranı, kilit ve uyarı pencerelerini öğrenci
+                // kapatamaz; bunları ajan kendisi yok eder.
+                if state::is_protected_window(window.label()) {
+                    api.prevent_close();
+                    return;
+                }
                 tracing::debug!(
                     etiket = window.label(),
                     "pencere kapatıldı, WebView serbest bırakılıyor"
@@ -209,6 +221,17 @@ pub fn run() {
         .expect("Tauri uygulaması kurulamadı")
         .run(move |_app, event| {
             match event {
+                // Son pencere kapandığında Tauri uygulamadan çıkmak ister
+                // (`code` boş gelir). Ajanın sürekli açık bir penceresi yoktur;
+                // bu çıkış engellenmezse her bildirim, kilit ya da yayın
+                // penceresi kapandığında ajan sonlanır: bağlantı kopar,
+                // kısıtlamalar düşer ve denetçi ajanı baştan başlatır.
+                // Yalnızca açıkça istenen çıkış (`app.exit`) uygulanır.
+                tauri::RunEvent::ExitRequested {
+                    code: None, api, ..
+                } => {
+                    api.prevent_exit();
+                }
                 tauri::RunEvent::ExitRequested { .. } => {
                     tracing::info!("çıkış isteniyor, ağ servisleri durduruluyor");
                     cancel.cancel();
