@@ -99,7 +99,7 @@ Simgenin üzerine gelince ipucu metni bilgisayar adını, bağlantı durumunu ve
 paylaşım durumunu yazar. Sağ tık menüsü üç şey içerir:
 
 ```
-Bağlı — Cihan Güngör  ·  EKRANINIZ PAYLAŞILIYOR     (bilgi, tıklanamaz)
+Bağlı — Ayşe Hoca  ·  EKRANINIZ PAYLAŞILIYOR     (bilgi, tıklanamaz)
 ────────────────────────────────────────────────
 Yardım İste                                        (bağlıyken etkin)
 ────────────────────────────────────────────────

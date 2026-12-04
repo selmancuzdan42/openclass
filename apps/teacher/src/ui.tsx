@@ -155,6 +155,7 @@ export function Modal({
   title,
   onClose,
   footer,
+  header,
   width = "sm",
   children,
 }: {
@@ -162,7 +163,9 @@ export function Modal({
   title: string;
   onClose: () => void;
   footer?: ReactNode;
-  width?: "sm" | "md" | "xl";
+  /** Verilirse standart başlık çubuğunun yerine çizilir. */
+  header?: ReactNode;
+  width?: "sm" | "lg" | "md" | "xl";
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -176,7 +179,7 @@ export function Modal({
 
   if (!open) return null;
 
-  const widths = { sm: "max-w-md", md: "max-w-2xl", xl: "max-w-[90vw]" };
+  const widths = { sm: "max-w-md", lg: "max-w-[560px]", md: "max-w-2xl", xl: "max-w-[90vw]" };
 
   return (
     <div
@@ -194,13 +197,15 @@ export function Modal({
           border-[var(--color-stroke)] bg-[var(--color-surface)]
           shadow-[var(--shadow-pop)] ${widths[width]}`}
       >
-        <header className="flex h-[40px] shrink-0 items-center justify-between border-b
-          border-[var(--color-stroke)] px-3.5">
-          <h3 className="text-[13px] font-semibold tracking-tight">{title}</h3>
-          <IconButton label="Kapat" onClick={onClose}>
-            <X size={14} />
-          </IconButton>
-        </header>
+        {header ?? (
+          <header className="flex h-[40px] shrink-0 items-center justify-between border-b
+            border-[var(--color-stroke)] px-3.5">
+            <h3 className="text-[13px] font-semibold tracking-tight">{title}</h3>
+            <IconButton label="Kapat" onClick={onClose}>
+              <X size={14} />
+            </IconButton>
+          </header>
+        )}
         <div className="min-h-0 flex-1 overflow-auto p-3">{children}</div>
         {footer && (
           <footer className="flex h-[46px] shrink-0 items-center justify-end gap-2 border-t

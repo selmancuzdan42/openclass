@@ -34,7 +34,7 @@ pub enum DiscoveryPacket {
         protocol: u16,
         /// Öğretmen konsolunun kalıcı kimliği.
         teacher_id: Uuid,
-        /// Kullanıcıya gösterilecek ad (ör. "Cihan Güngör — Lab 1").
+        /// Kullanıcıya gösterilecek ad (ör. "Ayşe Hoca — Lab 1").
         teacher_name: String,
         /// Kontrol kanalının dinlendiği TCP portu.
         control_port: u16,

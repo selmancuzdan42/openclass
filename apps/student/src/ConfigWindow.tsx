@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowLeft,
   Cast,
+  KeyRound,
   Link2,
   Monitor,
   Moon,
@@ -142,8 +144,9 @@ export function ConfigWindow() {
  * düşürürdü. O cihazlarda oda `null` kalır ve öğretmen listesinde "—" görünür;
  * oda adı yapılandırma penceresinden sonradan girilebilir.
  *
- * Adım 1 burada, adım 2–3 `PairingCard` içinde. Yarıda kapatılırsa yalnızca
- * kaydedilmiş adımlar kalır: oda adı diske yazılmıştır, eşleştirme değil.
+ * Tek soru sorar: lab adı. Öğretmen o sınıfı açtığında bilgisayar kendiliğinden
+ * bağlanır; ağda görülen konsolların sınıfları öneri olarak sunulur. Lab adı
+ * yerine eşleştirme koduyla bağlanmak da buradan yapılır (`PairingCard`).
  */
 function SetupWizard({
   snapshot,
@@ -156,9 +159,24 @@ function SetupWizard({
   const { guard } = useToast();
   const [room, setRoom] = useState("");
   const [busy, setBusy] = useState(false);
+  const [withCode, setWithCode] = useState(false);
+  const [teachers, setTeachers] = useState<DiscoveredTeacher[]>([]);
 
-  // Oda kaydedildiyse ikinci adıma geçilmiş olur.
-  const step = snapshot.room ? 2 : 1;
+  // Ağdaki konsolların yönettiği sınıflar öneri olarak gösterilir.
+  useEffect(() => {
+    const load = () =>
+      void api
+        .listTeachers()
+        .then(setTeachers)
+        .catch(() => undefined);
+    load();
+    const id = window.setInterval(load, 2000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const classes = teachers
+    .map((t) => ({ name: (t.room || t.prefix || "").trim(), teacher: t.teacherName }))
+    .filter((c) => c.name);
 
   async function saveRoom() {
     const temiz = room.trim();
@@ -171,109 +189,146 @@ function SetupWizard({
 
   return (
     <div className="flex h-full flex-col bg-[var(--color-canvas)]">
-      <header className="flex h-[40px] shrink-0 items-center gap-2 border-b
-        border-[var(--color-stroke)] bg-[var(--color-chrome)] px-3">
-        <Cast size={16} className="text-[var(--color-accent)]" />
-        <div className="min-w-0">
-          <p className="truncate text-[12.5px] font-semibold leading-tight">
-            OpenClass Öğrenci — ilk kurulum
+      <header
+        className="relative flex shrink-0 items-center gap-3 border-b border-[var(--color-stroke)]
+          bg-gradient-to-br from-[var(--color-accent-soft)] to-[var(--color-surface)] px-4 py-4"
+      >
+        <span
+          className="flex size-[42px] shrink-0 items-center justify-center rounded-[10px]
+            bg-[var(--color-accent)] text-white shadow-sm"
+        >
+          <Cast size={22} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] font-semibold leading-tight tracking-tight">
+            OpenClass'a hoş geldiniz
           </p>
-          <p className="truncate text-[11px] leading-tight text-[var(--color-text-2)]">
-            {step}. adım / 2 · {snapshot.hostname}
+          <p className="truncate text-[12px] text-[var(--color-text-2)]">
+            Bu bilgisayarı sınıfa bağlayalım.
           </p>
         </div>
-        <IconButton label="Temayı değiştir" onClick={toggle} className="ml-auto">
+        <IconButton label="Temayı değiştir" onClick={toggle} className="self-start">
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
         </IconButton>
       </header>
 
-      {/* Adım göstergesi */}
-      <div className="flex shrink-0 gap-1 px-2.5 pt-2.5">
-        {[1, 2].map((n) => (
-          <div
-            key={n}
-            className={`h-[3px] flex-1 rounded-full ${
-              n <= step ? "bg-[var(--color-accent)]" : "bg-[var(--color-stroke)]"
-            }`}
-          />
-        ))}
-      </div>
+      <main className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+        <div
+          className="flex items-center gap-2 rounded-lg border border-[var(--color-stroke)]
+            bg-[var(--color-surface)] px-3 py-2"
+        >
+          <Monitor size={15} className="shrink-0 text-[var(--color-text-3)]" />
+          <span className="text-[11.5px] text-[var(--color-text-2)]">Bu bilgisayarın adı</span>
+          <span className="ml-auto truncate font-mono text-[12px] font-semibold">
+            {snapshot.hostname}
+          </span>
+        </div>
 
-      <main className="min-h-0 flex-1 space-y-2 overflow-auto p-2.5">
-        {step === 1 ? (
-          <Card title="Bu bilgisayar hangi laboratuvarda?">
-            <div className="space-y-3 px-3 py-2.5">
-              <p className="text-[11.5px] leading-relaxed text-[var(--color-text-2)]">
-                Öğretmen konsolu bilgisayarları bu ada göre gruplar. Aynı
-                laboratuvardaki bütün bilgisayarlara <strong>aynı adı</strong>{" "}
-                yazın — örneğin <code>Lab 1</code> veya <code>201 Nolu Atölye</code>.
-              </p>
-
-              <Field label="Lab adı">
-                <TextInput
-                  className="w-full"
-                  value={room}
-                  maxLength={64}
-                  autoFocus
-                  placeholder="Lab 1"
-                  onChange={(e) => setRoom(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void saveRoom();
-                  }}
-                />
-              </Field>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  tone="accent"
-                  disabled={!room.trim() || busy}
-                  onClick={() => void saveRoom()}
-                >
-                  Kaydet ve devam et
-                </Button>
-                <Button
-                  tone="subtle"
-                  disabled={busy}
-                  title="Lab adı sonradan yapılandırma penceresinden girilebilir"
-                  onClick={() => void guard(api.setRoom("")).then(onChanged)}
-                >
-                  Şimdilik atla
-                </Button>
-              </div>
-
-              <p className="rounded bg-[var(--color-surface)] p-2.5 text-[11px]
-                leading-relaxed text-[var(--color-text-3)]">
-                Bu ad yalnızca listelemeye yarar; yetki kararında kullanılmaz.
-                Öğretmen yine de her bilgisayarı tek tek eşleştirmek zorundadır.
+        {!withCode ? (
+          <section
+            className="space-y-3 rounded-lg border border-[var(--color-stroke)]
+              bg-[var(--color-surface)] p-3.5"
+          >
+            <div>
+              <h2 className="text-[14px] font-semibold tracking-tight">
+                Bu bilgisayar hangi laboratuvarda?
+              </h2>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--color-text-2)]">
+                Aynı laboratuvardaki bütün bilgisayarlara <strong>aynı adı</strong> yazın. Öğretmen
+                o sınıfı açtığında bu bilgisayar kendiliğinden bağlanır.
               </p>
             </div>
-          </Card>
-        ) : (
-          <>
-            <Card title="Laboratuvar">
-              <div className="flex items-center gap-2 px-3 py-2.5">
-                <ShieldCheck size={14} className="text-[var(--color-ok)]" />
-                <span className="text-[12px]">{snapshot.room}</span>
-                <Button
-                  tone="subtle"
-                  className="ml-auto"
-                  onClick={() => void guard(api.setRoom("")).then(onChanged)}
-                >
-                  Değiştir
-                </Button>
+
+            <TextInput
+              className="!h-[42px] w-full !text-[15px]"
+              value={room}
+              maxLength={64}
+              autoFocus
+              aria-label="Lab adı"
+              placeholder="Örnek: LAB1"
+              onChange={(e) => setRoom(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void saveRoom();
+              }}
+            />
+
+            {classes.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-[11px] text-[var(--color-text-3)]">
+                  Ağda şu an açık olan sınıflar — biri sizinkiyse tıklayın:
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {classes.map((c) => {
+                    const active = room.trim().toLocaleUpperCase("tr") === c.name.toLocaleUpperCase("tr");
+                    return (
+                      <button
+                        key={`${c.name}/${c.teacher}`}
+                        type="button"
+                        onClick={() => setRoom(c.name)}
+                        className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1
+                          text-[11.5px] transition-colors ${
+                            active
+                              ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                              : `border-[var(--color-stroke-strong)] hover:border-[var(--color-accent)]
+                                 hover:text-[var(--color-accent)]`
+                          }`}
+                      >
+                        <strong className="font-semibold">{c.name}</strong>
+                        <span className="text-[var(--color-text-3)]">{c.teacher}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </Card>
-            <PairingCard onPaired={onChanged} />
-          </>
+            )}
+
+            <Button
+              tone="accent"
+              className="!h-[36px] w-full"
+              disabled={!room.trim() || busy}
+              onClick={() => void saveRoom()}
+            >
+              {busy ? "Kaydediliyor…" : "Kaydet ve bağlan"}
+            </Button>
+          </section>
+        ) : (
+          <PairingCard onPaired={onChanged} />
         )}
+
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <button
+            type="button"
+            onClick={() => setWithCode(!withCode)}
+            className="flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--color-accent)]
+              hover:underline"
+          >
+            {withCode ? (
+              <>
+                <ArrowLeft size={13} /> Lab adıyla bağla
+              </>
+            ) : (
+              <>
+                <KeyRound size={13} /> Bunun yerine eşleştirme koduyla bağla
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            title="Lab adı sonradan tepsi simgesinden açılan bu pencereden girilebilir"
+            onClick={() => void guard(api.hideConfigWindow())}
+            className="text-[11.5px] text-[var(--color-text-3)] hover:text-[var(--color-text)]
+              hover:underline"
+          >
+            Sonra ayarla
+          </button>
+        </div>
       </main>
 
       <footer className="shrink-0 border-t border-[var(--color-stroke)]
-        bg-[var(--color-surface)] px-3 py-2">
+        bg-[var(--color-surface)] px-4 py-2.5">
         <p className="text-[10.5px] leading-snug text-[var(--color-text-3)]">
-          Kurulum bitince bu pencere kapatılabilir; ajan sistem tepsisinde
-          çalışmaya devam eder. Eşleştirme tamamlanmadan öğretmen bu
-          bilgisayarı yönetemez.
+          Kurulum bitince bu pencere kapanabilir; program saatin yanındaki simgede çalışmaya
+          devam eder. Ekran paylaşımı her zaman öğrenciye gösterilir.
         </p>
       </footer>
     </div>

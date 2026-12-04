@@ -14,5 +14,8 @@ ile aynı ikili biçimde bölge paketi döndürür ve birleştirme aynı
 | `ogretmen-konsolu-acik.png` | Öğretmen konsolu, açık tema, küçük resim ızgarası |
 | `ogretmen-konsolu-koyu.png` | Aynı ekran, koyu tema |
 | `ogretmen-ayrintili-liste.png` | Ayrıntılı tablo görünümü |
+| `sinif-secimi.png` | Açılışta sınıf seçim penceresi |
+| `yeni-sinif.png` | Yeni sınıf tanımlama; sınıfa girecek bilgisayarların önizlemesi |
+| `ogrenci-ilk-kurulum.png` | Öğrenci ilk kurulum penceresi (lab adı) |
 | `ogrenci-yapilandirma.png` | Öğrenci yapılandırma penceresi (öğretmen/yönetici içindir) |
 | `ogrenci-mesaj.png` | Öğretmen mesajı açılır penceresi |

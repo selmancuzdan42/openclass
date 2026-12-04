@@ -5,7 +5,7 @@ laboratuvarları için tasarlanmış sınıf yönetim yazılımı: öğretmen ye
 öğrenci bilgisayarlarını bulur, güvenli biçimde eşleştirir ve ders
 boyunca ekranlarını canlı izler.
 
-> **Durum:** v0.7.0 yayında. Aşağıdaki "Mevcut durum" bölümü neyin
+> **Durum:** v0.7.5 yayında. Aşağıdaki "Mevcut durum" bölümü neyin
 > çalıştığını açıkça listeler.
 
 ## Neden?
@@ -71,20 +71,31 @@ Okullar sınıf yönetimi için pahalı, kapalı kaynak lisanslara bağımlı. O
 
 ## Videolar
 
-| Tanıtım (20 sn) | Kurulum (34 sn) |
+| Tanıtım (20 sn) | Kurulum (2 dk) |
 |---|---|
 | [![Tanıtım videosu](docs/assets/tanitim.jpg)](https://selmancuzdan42.github.io/openclass/#video) | [![Kurulum videosu](docs/assets/kurulum.jpg)](https://selmancuzdan42.github.io/openclass/#kurulum) |
 
 Görsele tıklayınca video [tanıtım sitesinde](https://selmancuzdan42.github.io/openclass/) açılır.
 Dosyalar: [`tanitim.mp4`](docs/assets/tanitim.mp4) · [`kurulum.mp4`](docs/assets/kurulum.mp4)
 
+Kurulum videosunun seslendirmesi [ElevenLabs](https://elevenlabs.io) ile üretilmiştir.
+
 ## Ekran görüntüleri
 
-| Öğretmen konsolu | Öğrenci yapılandırması |
-|---|---|
-| ![Öğretmen konsolu](docs/ekran-goruntuleri/ogretmen-konsolu-acik.png) | ![Öğrenci yapılandırma penceresi](docs/ekran-goruntuleri/ogrenci-yapilandirma.png) |
+**Öğretmen konsolu.** Bütün sınıfın ekranları tek pencerede; komutlar üstteki şeritte.
 
-Öğrenci normal kullanımda bu pencereyi görmez; ajan sistem tepsisinde çalışır.
+![Öğretmen konsolu](docs/ekran-goruntuleri/ogretmen-konsolu-acik.png)
+
+| Açılışta sınıf seçimi | Yeni sınıf tanımlama |
+|---|---|
+| ![Sınıf seçim penceresi](docs/ekran-goruntuleri/sinif-secimi.png) | ![Yeni sınıf penceresi](docs/ekran-goruntuleri/yeni-sinif.png) |
+| Konsol açılınca hangi sınıfın yönetileceğini sorar; her sınıfta kaç bilgisayarın açık olduğu görünür. | Adı yazdıkça sınıfa girecek bilgisayarlar listelenir. |
+
+| Öğrenci: ilk kurulum | Öğrenci: yapılandırma |
+|---|---|
+| ![Öğrenci ilk kurulum penceresi](docs/ekran-goruntuleri/ogrenci-ilk-kurulum.png) | ![Öğrenci yapılandırma penceresi](docs/ekran-goruntuleri/ogrenci-yapilandirma.png) |
+
+Öğrenci normal kullanımda bu pencereleri görmez; program sistem tepsisinde çalışır.
 
 Koyu tema ve ayrıntılı liste görünümü:
 [`docs/ekran-goruntuleri/`](docs/ekran-goruntuleri/)
@@ -94,30 +105,39 @@ Koyu tema ve ayrıntılı liste görünümü:
 
 ## Hızlı başlangıç
 
+### Öğrenci bilgisayarları (kurulumu öğretmen/yönetici yapar)
+
+1. `OpenClass-Student` kurulum paketini çalıştırın. İlk açılışta kurulum
+   penceresi gelir.
+2. **Lab adını** yazın (örneğin `LAB1`) ve **Kaydet ve bağlan**'a basın. Aynı
+   laboratuvardaki bütün bilgisayarlara aynı adı yazın. Ağda açık bir
+   öğretmen konsolu varsa sınıfı öneri olarak çıkar; tıklamak yeter.
+3. Pencereyi kapatın. Program artık sistem tepsisinde çalışır ve bilgisayar
+   her açıldığında kendiliğinden başlar.
+
+Bilgisayar adları zaten düzenliyse (`LAB101`, `LAB102`…) lab adı yazmak da
+gerekmez; öğretmen `LAB1` ile başlayanları sınıf olarak seçer.
+
+Öğrenci günlük kullanımda hiçbir ayar yapmaz. Tepsi simgesi bağlantı ve
+ekran paylaşımı durumunu gösterir; sağ tık menüsünden yardım isteyebilir.
+
 ### Öğretmen
 
-1. `OpenClass-Teacher.exe` kurun ve açın.
+1. `OpenClass-Teacher` kurun ve açın.
 2. Windows Güvenlik Duvarı sorarsa **Özel ağlarda izin ver** seçin.
-3. **Cihaz Eşleştir** → ekranda beliren 6 haneli kodu öğrenci bilgisayarına girin.
-4. Eşleşen bilgisayarın ekranı **kendiliğinden** gelir; bir karta çift
-   tıklayarak büyütebilirsiniz.
-5. Arama kutusuna bilgisayar adı (`LAB1`) veya IP parçası (`192.168.1.`)
-   yazarak süzebilirsiniz.
+3. Açılışta çıkan pencereden **sınıfı seçin** ya da **Yeni sınıf** ile
+   tanımlayın: bilgisayar adının başlangıcı (`LAB1`) ya da öğrencilere
+   yazdığınız lab adı.
+4. **Başlat**'a basın. O sınıfın açık bilgisayarları kod sormadan bağlanır
+   ve ekranları kendiliğinden gelir; bir karta çift tıklayarak büyütebilirsiniz.
+
+Adı sınıfa uymayan tek tük bilgisayarlar **Cihaz Eşleştir** ile, ekranda
+beliren 6 haneli kod öğrenci bilgisayarına girilerek bağlanır.
 
 Ayrı bir "ders başlat" adımı yoktur: konsol açıkken bağlanan bilgisayarların
 önizlemesi gelir, konsolu kapatınca yayın durur. Öğrenci ekranının
 paylaşıldığını her zaman görür — tepsi simgesi değişir ve "EKRANINIZ
 PAYLAŞILIYOR" göstergesi çıkar.
-
-### Öğrenci (kurulumu öğretmen/yönetici yapar)
-
-1. `OpenClass-Student.exe` kurun. İlk açılışta yapılandırma penceresi gelir.
-2. Listeden öğretmen konsolunu seçin (görünmüyorsa adresi elle girin).
-3. Öğretmenin verdiği 6 haneli kodu girip **Eşleştir ve Bağlan**'a basın.
-4. Pencereyi kapatın. Ajan artık sistem tepsisinde çalışır.
-
-Öğrenci günlük kullanımda hiçbir ayar yapmaz. Tepsi simgesi bağlantı ve
-ekran paylaşımı durumunu gösterir; sağ tık menüsünden yardım isteyebilir.
 
 Ayrıntılı rehberler: [`docs/`](docs/)
 

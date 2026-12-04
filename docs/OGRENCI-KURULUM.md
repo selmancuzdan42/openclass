@@ -66,7 +66,7 @@ paylaşım durumunu yazar.
 ### Sağ tık menüsü
 
 ```
-Bağlı — Cihan Güngör  ·  EKRANINIZ PAYLAŞILIYOR
+Bağlı — Ayşe Hoca  ·  EKRANINIZ PAYLAŞILIYOR
 ──────────────────────────────────────────────
 Yardım İste
 ──────────────────────────────────────────────

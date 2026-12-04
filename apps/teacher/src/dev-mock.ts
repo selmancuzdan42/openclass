@@ -56,11 +56,14 @@ let groups = [
   { name: "Lab 2", prefix: "LAB2" },
 ];
 
+const PAIRING = { code: "428913", remainingSecs: 300, maxAttempts: 5, failedAttempts: 0 };
+let pairingStarted = false;
+
 const serverInfo: ServerInfo = {
   // `?surum=0.5.0` ile eski bir sürüm taklit edilir; güncelleme penceresi açılır.
-  appVersion: new URLSearchParams(location.search).get("surum") ?? "0.7.0",
+  appVersion: new URLSearchParams(location.search).get("surum") ?? "0.7.5",
   teacherId: "22222222-2222-4222-8222-222222222222",
-  teacherName: "Cihan Güngör",
+  teacherName: "Ayşe Hoca",
   className: "Lab 1 — 11-A Bilişim",
   controlPort: 7643,
   discoveryPort: 7644,
@@ -104,7 +107,6 @@ const HANDLERS: Record<string, (args: Record<string, unknown>) => unknown> = {
   get_server_info: () => serverInfo,
   frame_base_url: () => "/mock-frame",
   list_groups: () => groups,
-  get_pairing: () => null,
   get_broadcast: () => null,
   start_broadcast: () => ({ broadcastId: "x", startedAt: 0 }),
   stop_broadcast: () => null,
@@ -193,13 +195,16 @@ const HANDLERS: Record<string, (args: Record<string, unknown>) => unknown> = {
     { prefix: "LAB1", deviceCount: 12, room: null },
     { prefix: "LAB2", deviceCount: 4, room: null },
   ],
-  start_pairing: () => ({
-    code: "428913",
-    remainingSecs: 300,
-    maxAttempts: 5,
-    failedAttempts: 0,
-  }),
-  cancel_pairing: () => null,
+  start_pairing: () => {
+    pairingStarted = true;
+    return PAIRING;
+  },
+  // Pencere kodu düzenli yoklar; başlatılmış kod süresi dolmuş görünmesin.
+  get_pairing: () => (pairingStarted ? PAIRING : null),
+  cancel_pairing: () => {
+    pairingStarted = false;
+    return null;
+  },
   start_screen_streams: (args) => (args.deviceIds as string[]).length,
   stop_screen_streams: () => null,
   focus_device: () => null,

@@ -20,7 +20,12 @@ import {
   Monitor,
   Pencil,
   Plus,
+  ArrowLeft,
   Camera,
+  School,
+  Cast,
+  Check,
+  Sparkles,
   Power,
   RefreshCw,
   RotateCw,
@@ -660,6 +665,74 @@ type ClassForm = {
 };
 
 /**
+ * Yazılan ada göre sınıfa girecek bilgisayarları gösterir.
+ *
+ * Öğretmen kaydetmeden önce doğru bilgisayarları yakaladığını görür; yanlış
+ * yazılmış bir ad boş listeyle hemen belli olur.
+ */
+function FormPreview({ form, devices }: { form: ClassForm; devices: DeviceView[] }) {
+  const value = form.value.trim();
+  const members = useMemo(() => {
+    if (!value) return [];
+    const choice: ClassChoice =
+      form.mode === "prefix"
+        ? { name: "", room: "", prefix: value }
+        : { name: "", room: value, prefix: "" };
+    return devices
+      .filter((d) => inChoice(d, choice))
+      .sort((a, b) => a.hostname.localeCompare(b.hostname, "tr", { numeric: true }));
+  }, [devices, form.mode, value]);
+
+  return (
+    <section
+      className="rounded-lg border border-[var(--color-stroke)] bg-[var(--color-surface-2)] p-2.5"
+      aria-live="polite"
+    >
+      <h4 className="mb-1.5 flex items-center gap-2 text-[11.5px] font-semibold">
+        Bu sınıfa girecek bilgisayarlar
+        {value && (
+          <span
+            className={`rounded-full px-1.5 py-px text-[10.5px] font-semibold text-white ${
+              members.length > 0 ? "bg-[var(--color-ok)]" : "bg-[var(--color-warn)]"
+            }`}
+          >
+            {members.length}
+          </span>
+        )}
+      </h4>
+      {!value ? (
+        <p className="text-[11px] text-[var(--color-text-3)]">
+          Adı yazdıkça ağda görülen ve bu sınıfa girecek bilgisayarlar burada listelenir.
+        </p>
+      ) : members.length === 0 ? (
+        <p className="text-[11px] leading-snug text-[var(--color-text-2)]">
+          Ağda şu an bu ada uyan bilgisayar görünmüyor. Bilgisayarlar kapalıysa sorun değil;
+          açıldıklarında kendiliğinden bağlanırlar. Açıklarsa adı kontrol edin.
+        </p>
+      ) : (
+        <div className="flex max-h-[84px] flex-wrap gap-1 overflow-auto">
+          {members.map((d) => (
+            <span
+              key={d.deviceId}
+              className="flex items-center gap-1.5 rounded border border-[var(--color-stroke)]
+                bg-[var(--color-surface)] px-1.5 py-0.5 font-mono text-[10.5px]"
+              title={d.online ? "Bağlı" : "Bağlı değil"}
+            >
+              <span
+                className={`size-[6px] rounded-full ${
+                  d.online ? "bg-[var(--color-ok)]" : "bg-[var(--color-stroke-strong)]"
+                }`}
+              />
+              {d.hostname}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
  * Açılışta hangi sınıfın yönetileceğini sorar.
  *
  * NetSupport'un Class Wizard'ının karşılığı: kayıtlı sınıflar listelenir,
@@ -749,16 +822,19 @@ export function ClassPickerDialog({
       const oda = d.room?.trim();
       if (oda) rooms.set(oda, (rooms.get(oda) ?? 0) + 1);
       const ad = d.hostname.trim().toUpperCase();
-      const rakam = ad.length - ad.replace(/\d+$/, "").length;
-      for (let kalan = 0; kalan < rakam; kalan++) {
-        const aday = ad.slice(0, ad.length - rakam + kalan);
-        if (aday) prefixes.set(aday, (prefixes.get(aday) ?? 0) + 1);
-      }
+      // Addan tek bir öneri çıkar: sondaki sıra numarası atılır. Üç ve daha
+      // çok haneli sayılarda son iki hane sıra numarası, öncesi laboratuvar
+      // numarasıdır (LAB101 → LAB1); daha kısasında sayının tamamı sıradır
+      // (PC07 → PC). Ara biçimler (LAB, LAB10) önerilmez.
+      const govde = ad.replace(/\d+$/, "");
+      const rakam = ad.length - govde.length;
+      const aday = (rakam >= 3 ? ad.slice(0, -2) : govde).replace(/[-_. ]+$/, "");
+      if (aday) prefixes.set(aday, (prefixes.get(aday) ?? 0) + 1);
     }
     return {
       prefix: [...prefixes.entries()]
         .filter(([, n]) => n >= 2)
-        .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr", { numeric: true }))
         .slice(0, 6),
       room: [...rooms.entries()].sort(
         (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "tr"),
@@ -783,39 +859,172 @@ export function ClassPickerDialog({
     setForm(null);
   }
 
-  const card = (active: boolean) =>
-    `group/card flex w-full items-center gap-2.5 rounded border px-2.5 py-2 text-left
-     transition-colors ${
-       active
-         ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]"
-         : "border-[var(--color-stroke)] hover:border-[var(--color-stroke-strong)]"
-     }`;
+  const allChoice: ClassChoice = { name: "Tüm bilgisayarlar", room: "", prefix: "" };
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar";
+  const firstName = info?.teacherName?.trim().split(/\s+/)[0];
+
+  /** Seçilebilir sınıf kutusu: simge, ad, kapsam ve bağlı bilgisayar çubuğu. */
+  const tile = (
+    key: string,
+    c: ClassChoice,
+    icon: React.ReactNode,
+    title: string,
+    detail: React.ReactNode,
+    actions?: React.ReactNode,
+  ) => {
+    const active = selected === key;
+    const members = devices.filter((d) => inChoice(d, c));
+    const online = members.filter((d) => d.online).length;
+    return (
+      <div
+        key={key}
+        role="option"
+        aria-selected={active}
+        tabIndex={0}
+        onClick={() => setSelected(key)}
+        onDoubleClick={() => onStart(c, !skipAsk)}
+        onKeyDown={(e) => {
+          if (e.key === " ") {
+            e.preventDefault();
+            setSelected(key);
+          }
+        }}
+        className={`group/card relative flex cursor-default flex-col gap-2.5 rounded-lg border p-3
+          text-left transition-all ${
+            active
+              ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] shadow-[0_0_0_1px_var(--color-accent)]"
+              : `border-[var(--color-stroke)] bg-[var(--color-surface)]
+                 hover:border-[var(--color-stroke-strong)] hover:bg-[var(--color-surface-2)]`
+          }`}
+      >
+        <div className="flex items-start gap-2.5">
+          <span
+            className={`flex size-[34px] shrink-0 items-center justify-center rounded-md ${
+              active
+                ? "bg-[var(--color-accent)] text-white"
+                : "bg-[var(--color-surface-3)] text-[var(--color-text-2)]"
+            }`}
+          >
+            {active ? <Check size={17} strokeWidth={2.5} /> : icon}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13.5px] font-semibold tracking-tight">{title}</span>
+            <span className="block truncate text-[11px] text-[var(--color-text-3)]">{detail}</span>
+          </span>
+          {actions && (
+            <span
+              className="-mr-1 -mt-1 flex opacity-0 transition-opacity focus-within:opacity-100
+                group-hover/card:opacity-100"
+            >
+              {actions}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-[4px] flex-1 overflow-hidden rounded-full bg-[var(--color-surface-3)]">
+            <span
+              className="block h-full rounded-full bg-[var(--color-ok)] transition-[width]"
+              style={{ width: members.length ? `${(online / members.length) * 100}%` : 0 }}
+            />
+          </span>
+          <span className="shrink-0 text-[11px] tabular-nums text-[var(--color-text-2)]">
+            {members.length === 0 ? (
+              "Henüz bilgisayar yok"
+            ) : (
+              <>
+                <strong className="font-semibold text-[var(--color-text)]">{online}</strong>/
+                {members.length} açık
+              </>
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const tileButton = `rounded p-1 text-[var(--color-text-3)] hover:bg-[var(--color-surface-3)]`;
 
   return (
     <Modal
       open={open}
       title="Sınıf seçin"
+      width="lg"
       onClose={onClose}
+      header={
+        <header
+          className="relative flex shrink-0 items-center gap-3 border-b border-[var(--color-stroke)]
+            bg-gradient-to-br from-[var(--color-accent-soft)] to-[var(--color-surface)] px-5 py-4"
+        >
+          <span
+            className="flex size-[40px] shrink-0 items-center justify-center rounded-[10px]
+              bg-[var(--color-accent)] text-white shadow-sm"
+          >
+            <Cast size={21} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <h3 className="truncate text-[16px] font-semibold tracking-tight">
+              {form
+                ? form.original
+                  ? "Sınıfı düzenle"
+                  : "Yeni sınıf"
+                : `${greeting}${firstName ? `, ${firstName}` : ""}`}
+            </h3>
+            <p className="truncate text-[12px] text-[var(--color-text-2)]">
+              {form
+                ? "Sınıfa hangi bilgisayarların gireceğini belirleyin."
+                : "Bu derste hangi sınıfı yöneteceksiniz?"}
+            </p>
+          </span>
+          <button
+            type="button"
+            aria-label="Kapat"
+            title="Kapat"
+            onClick={onClose}
+            className="self-start rounded p-1 text-[var(--color-text-3)]
+              hover:bg-[var(--color-surface-3)] hover:text-[var(--color-text)]"
+          >
+            <X size={15} />
+          </button>
+        </header>
+      }
       footer={
         <>
-          <label className="mr-auto flex items-center gap-1.5 text-[11px] text-[var(--color-text-2)]">
-            <input
-              type="checkbox"
-              checked={skipAsk}
-              onChange={(e) => setSkipAsk(e.target.checked)}
-            />
-            Açılışta sorma
-          </label>
-          <Button onClick={onClose}>{info?.setupCompleted ? "Vazgeç" : "Daha sonra"}</Button>
-          <Button tone="accent" disabled={!choice || form !== null} onClick={start}>
-            Başlat
-          </Button>
+          {form ? (
+            <>
+              <Button className="mr-auto" onClick={() => setForm(null)}>
+                <ArrowLeft size={13} /> Sınıflara dön
+              </Button>
+              <Button tone="accent" disabled={!form.value.trim()} onClick={saveForm}>
+                Sınıfı kaydet
+              </Button>
+            </>
+          ) : (
+            <>
+              <label className="mr-auto flex items-center gap-1.5 text-[11px] text-[var(--color-text-2)]">
+                <input
+                  type="checkbox"
+                  checked={skipAsk}
+                  onChange={(e) => setSkipAsk(e.target.checked)}
+                />
+                Açılışta sorma
+              </label>
+              <Button onClick={onClose}>{info?.setupCompleted ? "Vazgeç" : "Daha sonra"}</Button>
+              <Button tone="accent" disabled={!choice} onClick={start}>
+                {choice ? `${choice.name} — Başlat` : "Başlat"}
+              </Button>
+            </>
+          )}
         </>
       }
     >
-      <div className="space-y-2.5">
+      <div className="space-y-3 p-1.5">
         {suggestion && !form && (
-          <div className="flex items-center gap-2 rounded bg-[var(--color-accent-soft)] px-2.5 py-2">
+          <div
+            className="flex items-center gap-2.5 rounded-lg border border-[var(--color-accent-border)]
+              bg-[var(--color-accent-soft)] px-3 py-2.5"
+          >
+            <Sparkles size={16} className="shrink-0 text-[var(--color-accent)]" />
             <span className="flex-1 text-[11.5px] leading-snug text-[var(--color-text-2)]">
               Bu bilgisayarın adı <strong>{info?.hostname}</strong>. Adı{" "}
               <code>{suggestion}</code> ile başlayan bilgisayarlar için sınıf oluşturulsun mu?
@@ -835,41 +1044,27 @@ export function ClassPickerDialog({
         )}
 
         {!form && (
-          <div className="space-y-1.5" role="listbox" aria-label="Kayıtlı sınıflar">
+          <div className="grid grid-cols-2 gap-2.5" role="listbox" aria-label="Kayıtlı sınıflar">
             {groups.map((g) => {
               const c = classChoice(g);
-              const members = devices.filter((d) => inChoice(d, c));
-              return (
-                <div
-                  key={g.name}
-                  role="option"
-                  aria-selected={selected === g.name}
-                  tabIndex={0}
-                  className={`${card(selected === g.name)} cursor-default`}
-                  onClick={() => setSelected(g.name)}
-                  onDoubleClick={() => onStart(c, !skipAsk)}
-                >
-                  <Monitor size={16} className="shrink-0 text-[var(--color-text-3)]" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12px] font-medium">{g.name}</span>
-                    <span className="block truncate text-[11px] text-[var(--color-text-3)]">
-                      {c.prefix ? (
-                        <>
-                          Adı <code>{c.prefix}</code> ile başlayanlar
-                        </>
-                      ) : (
-                        <>Lab adı “{c.room}” olanlar</>
-                      )}
-                      {" · "}
-                      {members.filter((d) => d.online).length}/{members.length} bağlı
-                    </span>
-                  </span>
+              return tile(
+                g.name,
+                c,
+                <Monitor size={17} />,
+                g.name,
+                c.prefix ? (
+                  <>
+                    Adı <code>{c.prefix}</code> ile başlayanlar
+                  </>
+                ) : (
+                  <>Lab adı “{c.room}” olanlar</>
+                ),
+                <>
                   <button
                     type="button"
                     title="Düzenle"
                     aria-label={`${g.name} sınıfını düzenle`}
-                    className="rounded p-1 text-[var(--color-text-3)] hover:bg-[var(--color-surface-3)]
-                      hover:text-[var(--color-text)]"
+                    className={`${tileButton} hover:text-[var(--color-text)]`}
                     onClick={(e) => {
                       e.stopPropagation();
                       setForm({
@@ -886,8 +1081,7 @@ export function ClassPickerDialog({
                     type="button"
                     title="Sil"
                     aria-label={`${g.name} sınıfını sil`}
-                    className="rounded p-1 text-[var(--color-text-3)] hover:bg-[var(--color-surface-3)]
-                      hover:text-[var(--color-danger)]"
+                    className={`${tileButton} hover:text-[var(--color-danger)]`}
                     onClick={async (e) => {
                       e.stopPropagation();
                       const ok = await guard(api.deleteGroup(g.name), `${g.name} sınıfı silindi.`);
@@ -898,127 +1092,158 @@ export function ClassPickerDialog({
                   >
                     <Trash2 size={13} />
                   </button>
-                </div>
+                </>,
               );
             })}
 
-            <div
-              role="option"
-              aria-selected={selected === ALL_KEY}
-              tabIndex={0}
-              className={`${card(selected === ALL_KEY)} cursor-default`}
-              onClick={() => setSelected(ALL_KEY)}
-              onDoubleClick={() =>
-                onStart({ name: "Tüm bilgisayarlar", room: "", prefix: "" }, !skipAsk)
-              }
-            >
-              <Globe size={16} className="shrink-0 text-[var(--color-text-3)]" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[12px] font-medium">Tüm bilgisayarlar</span>
-                <span className="block text-[11px] leading-snug text-[var(--color-text-3)]">
-                  Ağdaki her öğrenci bilgisayarı kodsuz kabul edilir. Aynı ağda
-                  birden çok öğretmen varsa bir sınıf seçin.
-                </span>
-              </span>
-            </div>
+            {tile(
+              ALL_KEY,
+              allChoice,
+              <Globe size={17} />,
+              "Tüm bilgisayarlar",
+              "Ağdaki her öğrenci, kodsuz",
+            )}
 
-            <Button
+            <button
+              type="button"
               onClick={() => setForm({ original: null, mode: "prefix", name: "", value: "" })}
+              className="flex min-h-[76px] flex-col items-center justify-center gap-1 rounded-lg border
+                border-dashed border-[var(--color-stroke-strong)] text-[12px] font-medium
+                text-[var(--color-text-2)] transition-colors hover:border-[var(--color-accent)]
+                hover:bg-[var(--color-accent-soft)] hover:text-[var(--color-accent)]"
             >
-              <Plus size={13} /> Yeni sınıf
-            </Button>
+              <Plus size={17} />
+              Yeni sınıf
+            </button>
           </div>
         )}
 
+        {!form && selected === ALL_KEY && (
+          <p className="text-[11px] leading-snug text-[var(--color-text-3)]">
+            Ağdaki her öğrenci bilgisayarı kodsuz kabul edilir. Aynı ağda birden çok öğretmen
+            varsa bir sınıf seçin.
+          </p>
+        )}
+
         {form && (
-          <div className="space-y-2.5">
-            <div role="tablist" className="flex gap-1 rounded bg-[var(--color-bg-2)] p-0.5">
-              {(
-                [
-                  ["prefix", "Bilgisayar adına göre"],
-                  ["room", "Lab adına göre"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  role="tab"
-                  aria-selected={form.mode === key}
-                  onClick={() => setForm({ ...form, mode: key, value: "" })}
-                  className={`flex-1 rounded px-2 py-1.5 text-[11.5px] transition-colors ${
-                    form.mode === key
-                      ? "bg-[var(--color-bg-1)] font-medium text-[var(--color-text)] shadow-sm"
-                      : "text-[var(--color-text-2)] hover:text-[var(--color-text)]"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <div className="space-y-3.5">
+            <Step n={1} title="Bu sınıfın bilgisayarları nasıl tanınsın?">
+              <div role="radiogroup" className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    [
+                      "prefix",
+                      <Monitor size={16} key="i" />,
+                      "Bilgisayar adına göre",
+                      "Adları aynı başlayan bilgisayarlar: LAB1 → LAB101, LAB102…",
+                    ],
+                    [
+                      "room",
+                      <School size={16} key="i" />,
+                      "Lab adına göre",
+                      "Öğrenci programında lab adı olarak yazılan ad: Lab 1",
+                    ],
+                  ] as const
+                ).map(([key, icon, label, detail]) => {
+                  const active = form.mode === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => active || setForm({ ...form, mode: key, value: "" })}
+                      className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-left
+                        transition-colors ${
+                          active
+                            ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] shadow-[0_0_0_1px_var(--color-accent)]"
+                            : "border-[var(--color-stroke)] hover:border-[var(--color-stroke-strong)]"
+                        }`}
+                    >
+                      <span
+                        className={`flex size-[28px] shrink-0 items-center justify-center rounded-md ${
+                          active
+                            ? "bg-[var(--color-accent)] text-white"
+                            : "bg-[var(--color-surface-3)] text-[var(--color-text-2)]"
+                        }`}
+                      >
+                        {icon}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[12.5px] font-semibold">{label}</span>
+                        <span className="block text-[11px] leading-snug text-[var(--color-text-3)]">
+                          {detail}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Step>
 
-            {form.mode === "prefix" ? (
-              <>
-                <Field
-                  label="Bilgisayar adı başlangıcı"
-                  hint="LAB1 yazarsanız LAB101, LAB102 … bilgisayarları bu sınıfa girer. Büyük/küçük harf fark etmez."
-                >
-                  <TextInput
-                    className="w-full font-mono"
-                    value={form.value}
-                    autoFocus
-                    placeholder="LAB1"
-                    onChange={(e) => setForm({ ...form, value: e.target.value.toUpperCase() })}
-                  />
-                </Field>
-                <Field label="Sınıf adı" hint="Boş bırakılırsa ad başlangıcı kullanılır.">
-                  <TextInput
-                    className="w-full"
-                    value={form.name}
-                    placeholder={form.value || "Lab 1"}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  />
-                </Field>
-              </>
-            ) : (
-              <Field
-                label="Lab adı"
-                hint="Öğrenci bilgisayarlarında kurulumda girilen lab adı. Sınıf bu adla kaydedilir."
-              >
-                <TextInput
-                  className="w-full"
-                  value={form.value}
-                  autoFocus
-                  placeholder="Lab 1"
-                  onChange={(e) => setForm({ ...form, value: e.target.value })}
-                />
-              </Field>
-            )}
+            <Step
+              n={2}
+              title={form.mode === "prefix" ? "Bilgisayar adları neyle başlıyor?" : "Lab adı ne?"}
+            >
+              <div className={form.mode === "prefix" ? "grid grid-cols-2 gap-2.5" : ""}>
+                {form.mode === "prefix" ? (
+                  <>
+                    <Field label="Ad başlangıcı" hint="Büyük/küçük harf fark etmez.">
+                      <TextInput
+                        className="w-full font-mono"
+                        value={form.value}
+                        autoFocus
+                        placeholder="LAB1"
+                        onChange={(e) => setForm({ ...form, value: e.target.value.toUpperCase() })}
+                      />
+                    </Field>
+                    <Field label="Sınıfın görünen adı" hint="Boş bırakılabilir.">
+                      <TextInput
+                        className="w-full"
+                        value={form.name}
+                        placeholder={form.value || "Lab 1"}
+                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  <Field label="Lab adı" hint="Sınıf bu adla kaydedilir.">
+                    <TextInput
+                      className="w-full"
+                      value={form.value}
+                      autoFocus
+                      placeholder="Lab 1"
+                      onChange={(e) => setForm({ ...form, value: e.target.value })}
+                    />
+                  </Field>
+                )}
+              </div>
 
-            {hints[form.mode].length > 0 && (
-              <div>
-                <p className="mb-1 text-[11px] text-[var(--color-text-3)]">Ağda görülenler</p>
-                <div className="flex flex-wrap gap-1.5">
+              {hints[form.mode].length > 0 && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-[var(--color-text-3)]">Ağda görülenler:</span>
                   {hints[form.mode].map(([deger, adet]) => (
                     <button
                       key={deger}
+                      type="button"
+                      title={`${adet} bilgisayar`}
                       onClick={() => setForm({ ...form, value: deger })}
-                      className="rounded border border-[var(--color-stroke-strong)] px-2 py-1
-                        text-[11px] hover:border-[var(--color-accent)]
-                        hover:text-[var(--color-accent)]"
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${
+                        foldName(form.value) === foldName(deger)
+                          ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                          : `border-[var(--color-stroke-strong)] hover:border-[var(--color-accent)]
+                             hover:text-[var(--color-accent)]`
+                      }`}
                     >
                       {deger}
                       <span className="ml-1.5 text-[var(--color-text-3)]">{adet}</span>
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
+              )}
+            </Step>
 
-            <div className="flex justify-end gap-2">
-              <Button onClick={() => setForm(null)}>Geri</Button>
-              <Button tone="accent" disabled={!form.value.trim()} onClick={saveForm}>
-                Kaydet
-              </Button>
-            </div>
+            <FormPreview form={form} devices={devices} />
           </div>
         )}
       </div>

@@ -122,7 +122,7 @@ mod tests {
         let cfg = StudentConfig {
             paired_teacher: Some(PairedTeacher {
                 teacher_id: Uuid::nil(),
-                teacher_name: "Cihan Hoca".into(),
+                teacher_name: "Ayşe Hoca".into(),
                 host: "192.168.1.10".into(),
                 port: 7643,
                 cert_fingerprint: vec![0xAB, 0xCD, 0x01],

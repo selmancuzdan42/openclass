@@ -11,7 +11,7 @@ const snapshot: StatusSnapshot = {
   hostname: "LAB101",
   deviceId: "731583ec-5d80-47c9-819d-0b4e260e8e0b",
   appVersion: "0.1.0",
-  status: { kind: "connected", teacherName: "Cihan Güngör" },
+  status: { kind: "connected", teacherName: "Ayşe Hoca" },
   sharing: {
     active: true,
     backend: "Windows Graphics Capture",
@@ -21,28 +21,36 @@ const snapshot: StatusSnapshot = {
     error: null,
   },
   helpRequested: false,
-  pairedTeacherName: "Cihan Güngör",
+  pairedTeacherName: "Ayşe Hoca",
   pairedTeacherAddress: "192.168.1.18:7643",
   manualAddress: null,
   notices: [
     {
       messageId: "aaaa1111-1111-4111-8111-111111111111",
-      title: "Cihan Güngör",
+      title: "Ayşe Hoca",
       body: "Sayfa 42'deki alıştırmaya geçin, 10 dakikanız var.",
       receivedAt: Math.floor(Date.now() / 1000) - 240,
     },
     {
       messageId: "bbbb2222-2222-4222-8222-222222222222",
-      title: "Cihan Güngör",
+      title: "Ayşe Hoca",
       body: "Ders bitiminde dosyalarınızı kaydetmeyi unutmayın.",
       receivedAt: Math.floor(Date.now() / 1000) - 60,
     },
   ],
   captureSupported: true,
-  // Sihirbazı denemek için `null` yapın: oda ve eşleştirme yoksa açılır.
   room: "Lab 1",
   scopeHint: null,
 };
+
+// `?ilk` ile ilk kurulum sihirbazı açılır: lab adı da eşleştirme de yok.
+if (new URLSearchParams(location.search).has("ilk")) {
+  snapshot.hostname = "DESKTOP-4F9K2A";
+  snapshot.room = null;
+  snapshot.status = { kind: "notPaired" };
+  snapshot.pairedTeacherName = null;
+  snapshot.pairedTeacherAddress = null;
+}
 
 const HANDLERS: Record<string, () => unknown> = {
   "plugin:event|listen": () => Math.floor(Math.random() * 1e9),
@@ -51,11 +59,23 @@ const HANDLERS: Record<string, () => unknown> = {
   list_teachers: () => [
     {
       teacherId: "22222222-2222-4222-8222-222222222222",
-      teacherName: "Cihan Güngör",
+      teacherName: "Ayşe Hoca",
       host: "192.168.1.18",
       controlPort: 7643,
       fingerprintHex: "11:05:F0:6B:9F:B2:A9:46:96:F3:CB:BF:11:32:AE:22",
       lastSeen: Math.floor(Date.now() / 1000),
+      room: null,
+      prefix: "LAB1",
+    },
+    {
+      teacherId: "33333333-3333-4333-8333-333333333333",
+      teacherName: "Mehmet Hoca",
+      host: "192.168.1.19",
+      controlPort: 7643,
+      fingerprintHex: "7A:C1:0E:55:9F:B2:A9:46:96:F3:CB:BF:11:32:AE:22",
+      lastSeen: Math.floor(Date.now() / 1000),
+      room: "Bilişim Lab",
+      prefix: null,
     },
   ],
   reconnect_now: () => null,

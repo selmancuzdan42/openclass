@@ -28,6 +28,10 @@ export interface DiscoveredTeacher {
   controlPort: number;
   fingerprintHex: string;
   lastSeen: number;
+  /** Konsolun yönettiği sınıfın lab adı; sınıf seçilmediyse ya da eski konsolda boş. */
+  room?: string | null;
+  /** Konsolun yönettiği bilgisayar adı başlangıcı. */
+  prefix?: string | null;
 }
 
 /** Öğretmen uzak dosya gezginini açtı. */

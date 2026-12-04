@@ -3,6 +3,31 @@
 Bu dosya [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) biçimini,
 sürüm numaraları [Semantic Versioning](https://semver.org/lang/tr/) kurallarını izler.
 
+## [0.7.5] — 2026-12-04
+
+Arayüz sürümü. 0.7.0 ile uyumludur; öğretmen ve öğrenci ayrı ayrı güncellenebilir.
+
+### Değiştirildi
+- **Açılıştaki sınıf seçimi yenilendi.** Sınıflar, kaç bilgisayarın açık
+  olduğunu gösteren kutular hâlinde listelenir; "Başlat" düğmesi seçili
+  sınıfın adını taşır.
+- **Yeni sınıf tanımlama adım adım.** Ad yazıldıkça sınıfa girecek
+  bilgisayarlar listelenir; hiçbiri uymuyorsa nedeni söylenir.
+- **Öğrencinin ilk kurulum ekranı tek soruya indi:** lab adı. Ağda açık olan
+  öğretmen konsollarının sınıfları öneri olarak çıkar. Eşleştirme kodu ayrı
+  bir bağlantının arkasındadır.
+- "Ağda görülenler" önerilerinde anlamsız ara adlar (`LAB`, `LAB10`) çıkmaz.
+- README'deki hızlı başlangıç lab adıyla bağlanma akışına göre yeniden
+  yazıldı; ekran görüntüleri ve kurulum videosu yenilendi.
+
+### Düzeltildi
+- İlk kurulumdaki "Şimdilik atla" düğmesi hiçbir şey yapmıyordu; yerine
+  pencereyi kapatan "Sonra ayarla" geldi.
+
+### Bilinen sorun
+- Öğrenci programı ilk çalıştırmada Windows Güvenlik Duvarı sorusunu yine
+  gösterebiliyor; "Erişime izin ver" denmelidir.
+
 ## [0.7.0] — 2026-12-02
 
 Öğretmen ve öğrenci programı birlikte güncellenmelidir. Bu sürümdeki
